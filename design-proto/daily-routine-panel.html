@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DailyRoutine 原型 · 一键日常</title>
+<!-- 一次性交互原型（throwaway）：演示固定 17 项日常清单、拖拽与单点排序、按需取料、精力阈值保护、手动中断与按钮方案 A/B 对比。 -->
+<style>
+:root {
+  --bg: #0f1217;
+  --panel: rgba(26, 29, 36, 0.94);
+  --panel-solid: #1a1d24;
+  --card: #171a20;
+  --row: rgba(255, 255, 255, 0.04);
+  --row-hover: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --tx: #f4f6f9;
+  --tx2: #b9c1cc;
+  --tx3: #8a94a3;
+  --gold: #ffd54f;
+  --gold-deep: #f5b301;
+  --green: #22c55e;
+  --blue: #38bdf8;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --slate: #94a3b8;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font: 13px/1.45 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.42; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* 顶部原型说明条 */
+.proto-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #141821;
+  border-bottom: 1px dashed rgba(255, 213, 79, 0.35);
+}
+.proto-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #e9dec0;
+}
+.proto-title b { color: var(--gold); }
+.proto-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 213, 79, 0.14);
+  border: 1px solid rgba(255, 213, 79, 0.4);
+  color: var(--gold);
+}
+.proto-meta { color: var(--tx3); font-size: 12px; }
+
+/* 主双栏 */
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* 左栏：模拟器控制台 */
+.sim-col {
+  flex: 0 0 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: #12161d;
+  border-right: 1px solid var(--line-soft);
+  overflow-y: auto;
+}
+.sim-card {
+  background: var(--card);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 11px 12px;
+}
+.sim-card h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scene-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.scene-btn {
+  text-align: left;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line-soft);
+  background: var(--row);
+  color: var(--tx2);
+  font-size: 12px;
+  transition: background 150ms, border-color 150ms, color 150ms;
+}
+.scene-btn:hover { background: var(--row-hover); color: var(--tx); }
+.scene-btn.on {
+  background: rgba(255, 213, 79, 0.14);
+  border-color: rgba(255, 213, 79, 0.65);
+  color: var(--gold);
+  font-weight: 700;
+}
+.env-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--tx2);
+}
+.env-row + .env-row { border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.env-row input[type="range"] { flex: 1; accent-color: var(--gold); cursor: pointer; }
+.env-num { min-width: 30px; text-align: right; color: var(--tx); font-variant-numeric: tabular-nums; font-weight: 700; }
+.toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.chip-toggle {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line-soft);
+  background: var(--row);
+  color: var(--tx3);
+  font-size: 11px;
+  transition: all 150ms;
+}
+.chip-toggle.on {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+.chip-toggle.off {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+}
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.inv-box {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.inv-label { font-size: 11px; color: var(--tx3); }
+.inv-ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 3px;
+}
+.inv-ctrl b { font-size: 13px; color: var(--tx); font-variant-numeric: tabular-nums; }
+.mini-step {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--row);
+  color: var(--tx);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.mini-step:hover { border-color: var(--gold); color: var(--gold); }
+.interrupt-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.btn-danger-outline {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-size: 12px;
+  transition: background 150ms, border-color 150ms;
+}
+.btn-danger-outline:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: var(--red);
+}
+.log-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 170px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.log-item {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--slate);
+  color: var(--tx2);
+}
+.log-item.done { border-left-color: var(--green); color: #d1fae5; }
+.log-item.skip { border-left-color: var(--slate); color: var(--tx2); }
+.log-item.stop { border-left-color: var(--red); color: #fecaca; }
+.log-item.info { border-left-color: var(--gold); color: #fef3c7; }
+.log-time { color: var(--tx3); margin-right: 5px; font-variant-numeric: tabular-nums; }
+
+/* 右栏：模拟局内 HUD 预览 */
+.stage-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 65% 42%, rgba(255, 200, 120, 0.12) 0%, transparent 52%),
+    radial-gradient(ellipse at 25% 75%, rgba(56, 189, 248, 0.08) 0%, transparent 45%),
+    linear-gradient(160deg, #252930 0%, #171a20 55%, #111318 100%);
+}
+/* 房间地砖透视辅助线 */
+.stage-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+}
+.stage-room-hint {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(15, 18, 23, 0.72);
+  border: 1px solid var(--line-soft);
+  color: var(--tx2);
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+}
+.dot-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.dot-live.off { background: var(--red); }
+
+/* 模拟主角位置标识 */
+.hero-chip {
+  position: absolute;
+  left: 58%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.hero-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 213, 79, 0.24) 0%, rgba(255, 213, 79, 0.04) 70%);
+  border: 1.5px solid rgba(255, 213, 79, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.hero-ring.active {
+  animation: dr-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dr-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 213, 79, 0.35); }
+  50% { box-shadow: 0 0 0 12px rgba(255, 213, 79, 0); }
+}
+.hero-label {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(20, 22, 27, 0.88);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--tx);
+  white-space: nowrap;
+}
+
+/* 顶部轻提示 Toast */
+.hud-toast {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 40;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(24, 26, 32, 0.96);
+  border: 1px solid rgba(255, 213, 79, 0.35);
+  color: var(--tx);
+  font-size: 12.5px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  white-space: nowrap;
+}
+.hud-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.hud-toast.warn { border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
+.hud-toast.ok { border-color: rgba(34, 197, 94, 0.55); color: #dcfce7; }
+
+/* 官方 CoreUI1 .vertical-tools 模拟 */
+.vertical-tools {
+  position: absolute;
+  bottom: 90px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 20;
+  align-items: flex-start;
+}
+.ui-btn-sq {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: rgba(42, 44, 49, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cfd5df;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: background 150ms, border-color 150ms, color 150ms;
+}
+.ui-btn-sq:hover { background: rgba(58, 62, 70, 0.96); border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+
+/* Mod 入口按钮：方案 A（双联胶囊，推荐） */
+.dr-entry-pill {
+  height: 42px;
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(28, 30, 36, 0.94);
+  border: 1px solid rgba(255, 213, 79, 0.48);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 213, 79, 0.08);
+  backdrop-filter: blur(8px);
+}
+.dr-entry-pill.running {
+  border-color: rgba(239, 68, 68, 0.7);
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.22);
+}
+.dr-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  background: rgba(255, 213, 79, 0.14);
+  border: 0;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 150ms;
+}
+.dr-pill-main:hover { background: rgba(255, 213, 79, 0.26); }
+.dr-entry-pill.running .dr-pill-main {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+.dr-entry-pill.running .dr-pill-main:hover { background: rgba(239, 68, 68, 0.3); }
+.dr-pill-gear {
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: var(--tx2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 150ms, color 150ms;
+}
+.dr-pill-gear:hover, .dr-pill-gear.open {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--gold);
+}
+
+/* Mod 入口按钮：方案 B（单一方钮） */
+.dr-entry-sq {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: rgba(34, 36, 42, 0.94);
+  border: 1px solid rgba(255, 213, 79, 0.52);
+  color: var(--gold);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  transition: background 150ms, border-color 150ms;
+}
+.dr-entry-sq:hover { background: rgba(255, 213, 79, 0.16); }
+.dr-entry-sq.running { border-color: var(--red); color: #fca5a5; }
+.dr-sq-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1a1a1a;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 官方 CoreUI1 左下 .action-panel 模拟 */
+.action-panel {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 15;
+}
+.current-action-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  background: rgba(36, 38, 44, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--tx2);
+  position: relative;
+  overflow: hidden;
+}
+.current-action-box.busy { border-color: rgba(255, 213, 79, 0.6); color: var(--gold); }
+.action-prog {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0;
+  background: var(--gold);
+  transition: width 120ms linear;
+}
+.action-meta {
+  padding: 7px 11px;
+  border-radius: 6px;
+  background: rgba(28, 30, 36, 0.9);
+  border: 1px solid var(--line-soft);
+  min-width: 160px;
+}
+.action-meta-title { font-size: 12px; font-weight: 700; color: var(--tx); }
+.action-meta-sub { font-size: 11px; color: var(--tx3); margin-top: 1px; }
+
+/* 官方 CoreUI1 右下属性条模拟 */
+.bottom-right {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  width: 210px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(26, 28, 34, 0.92);
+  border: 1px solid var(--line-soft);
+  z-index: 15;
+  backdrop-filter: blur(8px);
+}
+.stat-row { display: flex; flex-direction: column; gap: 4px; }
+.stat-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--tx2); }
+.stat-head b { color: var(--tx); font-variant-numeric: tabular-nums; }
+.stat-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: visible;
+}
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b 0%, #ffd54f 100%);
+  transition: width 200ms ease, background 200ms ease;
+}
+.stat-fill.low { background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%); }
+.stat-thresh {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--red);
+  border-radius: 2px;
+}
+.stat-thresh::after {
+  content: "阈值";
+  position: absolute;
+  bottom: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9.5px;
+  color: #fca5a5;
+  white-space: nowrap;
+}
+.inv-mini {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tx3);
+  font-variant-numeric: tabular-nums;
+}
+.inv-mini b { color: var(--tx2); }
+
+/* Mod 局内配置面板 */
+.dr-panel {
+  position: absolute;
+  left: 92px;
+  bottom: 90px;
+  width: 364px;
+  max-height: calc(100% - 148px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(12px);
+  z-index: 30;
+  overflow: hidden;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+.dr-panel.left-b { left: 74px; }
+.dr-panel.hidden {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  pointer-events: none;
+}
+
+.dr-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.02);
+}
+.dr-head-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgba(255, 213, 79, 0.14);
+  border: 1px solid rgba(255, 213, 79, 0.36);
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dr-head-title { font-size: 14px; font-weight: 700; color: var(--tx); }
+.dr-head-count { font-size: 11.5px; color: var(--tx3); font-variant-numeric: tabular-nums; }
+.dr-state-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--tx2);
+  background: rgba(255, 255, 255, 0.05);
+}
+.dr-state-badge.running { border-color: rgba(255, 213, 79, 0.6); color: var(--gold); background: rgba(255, 213, 79, 0.12); }
+.dr-state-badge.completed { border-color: rgba(34, 197, 94, 0.55); color: #86efac; background: rgba(34, 197, 94, 0.12); }
+.dr-state-badge.stopped { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; background: rgba(239, 68, 68, 0.12); }
+.dr-close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tx3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dr-close:hover { background: var(--row-hover); color: var(--tx); border-color: var(--line-soft); }
+
+.dr-controls {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(0, 0, 0, 0.16);
+}
+.dr-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--tx2);
+}
+.dr-ctrl-row input[type="range"] { flex: 1; accent-color: var(--gold); cursor: pointer; }
+.dr-seg {
+  display: inline-flex;
+  border-radius: 6px;
+  padding: 2px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--line-soft);
+  flex: 1;
+}
+.dr-seg button {
+  flex: 1;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tx3);
+  font-size: 11.5px;
+  transition: background 150ms, color 150ms;
+}
+.dr-seg button.on {
+  background: rgba(255, 213, 79, 0.2);
+  color: var(--gold);
+  font-weight: 700;
+}
+.dr-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dr-link-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line-soft);
+  background: var(--row);
+  color: var(--tx2);
+  font-size: 11px;
+}
+.dr-link-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.dr-hint { margin-left: auto; font-size: 10.5px; color: var(--tx3); }
+
+/* 17 项可拖拽列表 */
+.dr-list {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dr-row {
+  position: relative;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: var(--row);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 140ms, border-color 140ms, opacity 140ms;
+}
+.dr-row:hover { background: var(--row-hover); }
+.dr-row.disabled { opacity: 0.52; }
+.dr-row.running {
+  background: rgba(255, 213, 79, 0.12);
+  border-color: rgba(255, 213, 79, 0.55);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+.dr-row.done {
+  background: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+.dr-row.skipped {
+  background: rgba(148, 163, 184, 0.07);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+.dr-row.aborted {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.dr-row.dragging { opacity: 0.42; border-style: dashed; border-color: var(--gold); }
+.dr-row.drop-before::before,
+.dr-row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: var(--gold);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 3;
+}
+.dr-row.drop-before::before { top: -3px; }
+.dr-row.drop-after::after { bottom: -3px; }
+
+.dr-grip {
+  width: 16px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tx3);
+  cursor: grab;
+  flex-shrink: 0;
+}
+.dr-grip:active { cursor: grabbing; }
+.dr-idx {
+  width: 18px;
+  font-size: 11px;
+  color: var(--tx3);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.dr-chk {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--gold);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.dr-name {
+  font-size: 12.5px;
+  color: var(--tx);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dr-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-soft);
+  color: var(--tx3);
+  background: rgba(255, 255, 255, 0.04);
+  white-space: nowrap;
+}
+.dr-tag.power { border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; background: rgba(56, 189, 248, 0.08); }
+.dr-tag.item { border-color: rgba(245, 158, 11, 0.38); color: #fcd34d; background: rgba(245, 158, 11, 0.09); }
+.dr-tag.pet { border-color: rgba(167, 139, 250, 0.38); color: #c4b5fd; background: rgba(167, 139, 250, 0.09); }
+.dr-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.dr-status {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dr-status.running { background: rgba(255, 213, 79, 0.18); color: var(--gold); }
+.dr-status.done { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.dr-status.skipped { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+.dr-status.aborted { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+.dr-move {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--tx2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dr-move:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); background: rgba(255, 213, 79, 0.1); }
+
+.dr-foot {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line-soft);
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dr-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--tx2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr-summary.warn { color: #fca5a5; }
+.dr-cta {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 213, 79, 0.6);
+  background: linear-gradient(180deg, #ffd54f 0%, #ffc107 100%);
+  color: #1a1a1a;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: filter 150ms, transform 120ms;
+}
+.dr-cta:hover:not(:disabled) { filter: brightness(1.06); }
+.dr-cta:active:not(:disabled) { transform: translateY(1px); }
+.dr-cta.stop {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: var(--red);
+  color: #fecaca;
+}
+
+/* 底部按钮方案切换条 */
+.variant-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(20, 23, 30, 0.92);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 11.5px;
+  color: var(--tx3);
+}
+.variant-bar button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tx2);
+  font-size: 11.5px;
+}
+.variant-bar button.on {
+  background: var(--gold);
+  color: #1a1a1a;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 1080px) {
+  body { overflow: auto; }
+  .workspace { flex-direction: column; overflow: visible; }
+  .sim-col { flex: none; width: 100%; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .stage-col { min-height: 700px; }
+}
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <div class="proto-title">
+    <span class="proto-tag">交互原型</span>
+    <b>DailyRoutine · 一键日常</b>
+    <span>固定 17 项清单 · 拖拽与 ↑/↓ 排序 · 按需取料 · 精力与手动熔断</span>
+  </div>
+  <div class="proto-meta">数据均为前端模拟 · 双击打开即体验</div>
+</div>
+
+<div class="workspace">
+  <!-- 左栏：模拟器控制台 -->
+  <aside class="sim-col" aria-label="模拟器控制台">
+    <section class="sim-card">
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
+        预设测试场景
+      </h2>
+      <div class="scene-grid" id="sceneGrid"></div>
+    </section>
+
+    <section class="sim-card">
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        环境与前置条件
+      </h2>
+      <div class="env-row">
+        <span>当前精力</span>
+        <input id="simStamina" type="range" min="0" max="100" step="1" aria-label="模拟当前精力">
+        <span class="env-num" id="simStaminaVal">85</span>
+      </div>
+      <div class="toggle-group" id="envToggles"></div>
+      <div class="inv-grid" id="invGrid"></div>
+      <div class="interrupt-row">
+        <button id="btnManualOp" class="btn-danger-outline" type="button">模拟玩家点地/手动操作</button>
+        <button id="btnVanillaLow" class="btn-danger-outline" type="button">模拟原版精力不足</button>
+      </div>
+    </section>
+
+    <section class="sim-card">
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+        执行日志
+      </h2>
+      <ul class="log-list" id="logList"></ul>
+    </section>
+  </aside>
+
+  <!-- 右栏：模拟局内 HUD -->
+  <main class="stage-col" id="stage" aria-label="局内 HUD 模拟预览">
+    <div class="stage-grid"></div>
+
+    <div class="stage-room-hint">
+      <span class="dot-live" id="powerDot"></span>
+      <span id="roomStatusText">灾后家内 · 供电正常 · 已养宠物</span>
+    </div>
+
+    <div class="hero-chip">
+      <div class="hero-ring" id="heroRing" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg>
+      </div>
+      <div class="hero-label" id="heroLabel">角色待机中</div>
+    </div>
+
+    <div class="hud-toast" id="hudToast" role="status" aria-live="polite"></div>
+
+    <!-- 左侧官方 .vertical-tools -->
+    <div class="vertical-tools" id="verticalTools">
+      <!-- 动态挂载 Mod 入口按钮（方案 A 或 B） -->
+      <div id="drEntryMount"></div>
+
+      <button class="ui-btn-sq" type="button" title="模拟官方按钮：规划">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+        <span>规划</span>
+      </button>
+      <button class="ui-btn-sq" type="button" title="模拟官方按钮：手机">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        <span>手机</span>
+      </button>
+      <button class="ui-btn-sq" type="button" title="模拟官方按钮：背包">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>
+        <span>背包</span>
+      </button>
+    </div>
+
+    <!-- 局内配置面板 -->
+    <section class="dr-panel" id="drPanel" data-interactive role="dialog" aria-label="一键日常配置面板">
+      <header class="dr-head">
+        <div class="dr-head-ico" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </div>
+        <span class="dr-head-title">一键日常</span>
+        <span class="dr-head-count" id="drCount">17/17</span>
+        <span class="dr-state-badge" id="drStateBadge">空闲</span>
+        <button class="dr-close" id="drCloseBtn" type="button" aria-label="收起面板">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+
+      <div class="dr-controls">
+        <div class="dr-ctrl-row">
+          <span>精力下限</span>
+          <input id="cfgMinStamina" type="range" min="0" max="100" step="5" value="20" aria-label="精力停止阈值">
+          <span class="env-num" id="cfgMinStaminaVal">20</span>
+        </div>
+        <div class="dr-ctrl-row">
+          <span>纸飞机</span>
+          <div class="dr-seg" role="group" aria-label="制作纸飞机偏好">
+            <button id="modeLarge" type="button" class="on">大纸飞机 (2纸)</button>
+            <button id="modeSmall" type="button">小纸飞机 (1纸)</button>
+          </div>
+        </div>
+        <div class="dr-quick-links">
+          <button id="btnAllOn" class="dr-link-btn" type="button">全选</button>
+          <button id="btnAllOff" class="dr-link-btn" type="button">全不选</button>
+          <button id="btnResetOrder" class="dr-link-btn" type="button">默认顺序</button>
+          <span class="dr-hint">拖拽或点 ↑↓ 调序</span>
+        </div>
+      </div>
+
+      <div class="dr-list" id="drList" role="list"></div>
+
+      <footer class="dr-foot">
+        <div class="dr-summary" id="drSummary">已勾选 17 项，点击按钮按顺序执行</div>
+        <button class="dr-cta" id="drCtaBtn" type="button"></button>
+      </footer>
+    </section>
+
+    <!-- 官方左下 .action-panel -->
+    <div class="action-panel">
+      <div class="current-action-box" id="curActBox">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+        <div class="action-prog" id="curActProg"></div>
+      </div>
+      <div class="action-meta">
+        <div class="action-meta-title" id="curActTitle">当前无动作</div>
+        <div class="action-meta-sub" id="curActSub">等待触发一键日常</div>
+      </div>
+    </div>
+
+    <!-- 官方右下属性条 -->
+    <div class="bottom-right">
+      <div class="stat-row">
+        <div class="stat-head">
+          <span>精力 (Stamina)</span>
+          <b id="hudStaminaVal">85 / 100</b>
+        </div>
+        <div class="stat-bar">
+          <div class="stat-fill" id="hudStaminaFill" style="width:85%"></div>
+          <div class="stat-thresh" id="hudThreshMark" style="left:20%"></div>
+        </div>
+      </div>
+      <div class="inv-mini" id="hudInvMini">
+        <span>背包 <b>0纸/0机</b></span>
+        <span>柜子 <b>0纸/0机</b></span>
+      </div>
+    </div>
+
+    <!-- 按钮方案切换条 -->
+    <div class="variant-bar" role="group" aria-label="HUD 按钮方案切换">
+      <span>入口方案：</span>
+      <button id="varA" type="button" class="on">A · 双联胶囊（推荐）</button>
+      <button id="varB" type="button">B · 单一方钮</button>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var DEFAULT_TASKS = [
+    { id: 'draw_tissue',      name: '抽纸',       tag: '产2纸', tagCls: 'item',  cost: 1, needPower: false, needPet: false, needFurnKey: 'hasTissueBox' },
+    { id: 'craft_paper_plane',name: '制作纸飞机', tag: '耗纸',  tagCls: 'item',  cost: 2, needPower: false, needPet: false, needFurnKey: null },
+    { id: 'play_paper_plane', name: '玩纸飞机',   tag: '限1次', tagCls: 'item',  cost: 2, needPower: false, needPet: false, needFurnKey: 'hasWindow' },
+    { id: 'use_toilet',       name: '上厕所',     tag: '不耗纸',tagCls: '',      cost: 1, needPower: false, needPet: false, needFurnKey: 'hasToilet' },
+    { id: 'wash_hands',       name: '洗手',       tag: '限1次', tagCls: '',      cost: 1, needPower: false, needPet: false, needFurnKey: 'hasSink' },
+    { id: 'water_plant',      name: '浇花',       tag: '观赏',  tagCls: '',      cost: 2, needPower: false, needPet: false, needFurnKey: 'hasPlant' },
+    { id: 'listen_music',     name: '听音乐',     tag: '限1次', tagCls: '',      cost: 1, needPower: false, needPet: false, needFurnKey: 'hasRadio' },
+    { id: 'play_game',        name: '玩游戏',     tag: '通电',  tagCls: 'power', cost: 4, needPower: true,  needPet: false, needFurnKey: 'hasGamePc' },
+    { id: 'massage',          name: '按摩',       tag: '通电',  tagCls: 'power', cost: 1, needPower: true,  needPet: false, needFurnKey: 'hasMassage' },
+    { id: 'air_blow',         name: '吹风',       tag: '通电',  tagCls: 'power', cost: 1, needPower: true,  needPet: false, needFurnKey: 'hasAc' },
+    { id: 'drone_patrol',     name: '无人机升空', tag: '通电',  tagCls: 'power', cost: 3, needPower: true,  needPet: false, needFurnKey: 'hasDrone' },
+    { id: 'pet_pet',          name: '宠物抚摸',   tag: '宠物',  tagCls: 'pet',   cost: 1, needPower: false, needPet: true,  needFurnKey: null },
+    { id: 'pet_play',         name: '宠物扔球',   tag: '宠物',  tagCls: 'pet',   cost: 2, needPower: false, needPet: true,  needFurnKey: null },
+    { id: 'yoga',             name: '瑜伽',       tag: '限1次', tagCls: '',      cost: 5, needPower: false, needPet: false, needFurnKey: 'hasYoga' },
+    { id: 'push_up',          name: '俯卧撑',     tag: '家具',  tagCls: '',      cost: 6, needPower: false, needPet: false, needFurnKey: 'hasTable' },
+    { id: 'pull_up',          name: '引体向上',   tag: '限1次', tagCls: '',      cost: 6, needPower: false, needPet: false, needFurnKey: 'hasPullUpBar' },
+    { id: 'monkey_bar',       name: '云梯',       tag: '限1次', tagCls: '',      cost: 6, needPower: false, needPet: false, needFurnKey: 'hasMonkeyBar' }
+  ];
+
+  var TASK_MAP = {};
+  DEFAULT_TASKS.forEach(function (t) { TASK_MAP[t.id] = t; });
+
+  var SCENES = [
+    {
+      id: 'morning', name: '标准晨间顺跑',
+      apply: function (s) {
+        s.stamina = 85; s.minStamina = 20; s.powerOn = true; s.hasPet = true; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 0; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = {}; s.cooldown = {}; s.capped = {};
+        s.enabled = allIdsSet(); s.planeMode = 'large';
+      },
+      note: '背包 0 纸 → 抽纸产 2 纸 → 折大纸飞机 → 窗外玩纸飞机，一路全绿'
+    },
+    {
+      id: 'low_stamina', name: '精力跌破阈值停机',
+      apply: function (s) {
+        s.stamina = 30; s.minStamina = 20; s.powerOn = true; s.hasPet = true; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 0; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = {}; s.cooldown = {}; s.capped = {};
+        s.enabled = allIdsSet(); s.planeMode = 'large';
+      },
+      note: '精力 30 / 阈值 20：跑几项后自动在阈值停下'
+    },
+    {
+      id: 'mixed_skip', name: '缺条件混合跳过',
+      apply: function (s) {
+        s.stamina = 75; s.minStamina = 20; s.powerOn = false; s.hasPet = false; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 0; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = { hasMassage: true, hasMonkeyBar: true };
+        s.cooldown = { wash_hands: true };
+        s.capped = { use_toilet: true };
+        s.enabled = allIdsSet(); s.planeMode = 'large';
+      },
+      note: '停电 + 缺按摩椅/云梯 + 没养宠物 + 洗手冷却 + 上厕所已上限'
+    },
+    {
+      id: 'cabinet', name: '柜子按需取料',
+      apply: function (s) {
+        s.stamina = 80; s.minStamina = 20; s.powerOn = true; s.hasPet = true; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 2; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = {}; s.cooldown = {}; s.capped = {};
+        s.enabled = allIdsSet(); s.enabled.draw_tissue = false; s.planeMode = 'large';
+      },
+      note: '停用抽纸、背包空、未锁柜子有 2 纸片 → 制作时按需取出 2 纸'
+    },
+    {
+      id: 'manual', name: '中途手动操作停机',
+      apply: function (s) {
+        s.stamina = 85; s.minStamina = 20; s.powerOn = true; s.hasPet = true; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 0; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = {}; s.cooldown = {}; s.capped = {};
+        s.enabled = allIdsSet(); s.planeMode = 'large';
+      },
+      note: '点一键后点击左栏「模拟玩家点地/手动操作」，再点一键会跳过已上限项'
+    },
+    {
+      id: 'rerun_capped', name: '二轮重跑全跳过',
+      apply: function (s) {
+        s.stamina = 85; s.minStamina = 20; s.powerOn = true; s.hasPet = true; s.petBusy = false;
+        s.bagPaper = 0; s.cabPaper = 0; s.bagPlaneL = 0; s.bagPlaneS = 0; s.cabPlaneL = 0; s.cabPlaneS = 0;
+        s.missingFurn = {}; s.cooldown = {};
+        s.capped = {};
+        DEFAULT_TASKS.forEach(function (t) { s.capped[t.id] = true; });
+        s.enabled = allIdsSet(); s.planeMode = 'large';
+      },
+      note: '全部 17 项今日已达上限：再点一键直接从头扫描并跳过'
+    }
+  ];
+
+  function allIdsSet() {
+    var m = {};
+    DEFAULT_TASKS.forEach(function (t) { m[t.id] = true; });
+    return m;
+  }
+
+  var state = {
+    variant: 'A',
+    panelOpen: true,
+    activeScene: 'morning',
+    order: DEFAULT_TASKS.map(function (t) { return t.id; }),
+    enabled: allIdsSet(),
+    minStamina: 20,
+    planeMode: 'large',
+    stamina: 85,
+    powerOn: true,
+    hasPet: true,
+    petBusy: false,
+    bagFull: false,
+    bagPaper: 0,
+    cabPaper: 0,
+    bagPlaneL: 0,
+    bagPlaneS: 0,
+    cabPlaneL: 0,
+    cabPlaneS: 0,
+    missingFurn: {},
+    cooldown: {},
+    capped: {},
+    phase: 'idle', // idle | running | completed | stopped
+    plan: [],
+    cursor: -1,
+    results: {}, // id -> { status: pending|running|done|skipped|aborted, reason }
+    stopReason: '',
+    logs: [],
+    dragSrcId: null,
+    timer: null,
+    progTimer: null,
+    progPct: 0
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var toastTimer = null;
+
+  function SVG_PLAY() {
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  }
+  function SVG_STOP() {
+    return '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>';
+  }
+  function SVG_GEAR() {
+    return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.64.78 1.09 1.45 1.1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+  }
+  function SVG_GRIP() {
+    return '<svg width="11" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg>';
+  }
+  function SVG_UP() {
+    return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 15l-6-6-6 6"/></svg>';
+  }
+  function SVG_DOWN() {
+    return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>';
+  }
+  function SVG_LIST() {
+    return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>';
+  }
+
+  function nowStr() {
+    var d = new Date();
+    return String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function addLog(cls, msg) {
+    state.logs.unshift({ t: nowStr(), cls: cls, msg: msg });
+    if (state.logs.length > 40) state.logs.length = 40;
+    renderLogs();
+  }
+
+  function showToast(msg, kind) {
+    var el = $('hudToast');
+    el.textContent = msg;
+    el.className = 'hud-toast show' + (kind ? ' ' + kind : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.className = 'hud-toast'; }, 2600);
+  }
+
+  function clearTimers() {
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    if (state.progTimer) { clearInterval(state.progTimer); state.progTimer = null; }
+  }
+
+  function stopRoutine(reason, isManual) {
+    clearTimers();
+    if (state.phase === 'running' && state.cursor >= 0 && state.cursor < state.plan.length) {
+      var curId = state.plan[state.cursor];
+      if (state.results[curId] && state.results[curId].status === 'running') {
+        state.results[curId] = { status: 'aborted', reason: '已中断' };
+      }
+    }
+    state.phase = 'stopped';
+    state.stopReason = reason;
+    state.progPct = 0;
+    addLog('stop', '整轮已停止：' + reason);
+    showToast(isManual ? reason : '已停止：' + reason, 'warn');
+    renderAll();
+  }
+
+  function getEnabledCount() {
+    return state.order.filter(function (id) { return !!state.enabled[id]; }).length;
+  }
+
+  function totalPlanes(src) {
+    if (src === 'bag') return state.bagPlaneL + state.bagPlaneS;
+    if (src === 'cab') return state.cabPlaneL + state.cabPlaneS;
+    return state.bagPlaneL + state.bagPlaneS + state.cabPlaneL + state.cabPlaneS;
+  }
+
+  function startRoutine() {
+    clearTimers();
+    var plan = state.order.filter(function (id) { return !!state.enabled[id]; });
+    if (plan.length === 0) {
+      showToast('请至少勾选 1 项日常任务', 'warn');
+      return;
+    }
+    if (state.stamina < state.minStamina) {
+      state.phase = 'stopped';
+      state.stopReason = '精力低于阈值（' + state.stamina + ' < ' + state.minStamina + '）';
+      addLog('stop', state.stopReason);
+      showToast(state.stopReason, 'warn');
+      renderAll();
+      return;
+    }
+    state.phase = 'running';
+    state.plan = plan;
+    state.cursor = -1;
+    state.stopReason = '';
+    state.results = {};
+    plan.forEach(function (id) { state.results[id] = { status: 'pending', reason: '' }; });
+    addLog('info', '开始一键日常：共 ' + plan.length + ' 项（从头执行）');
+    renderAll();
+    advanceStep();
+  }
+
+  function evaluateSkip(id) {
+    var t = TASK_MAP[id];
+    if (state.capped[id]) return '今日已达上限';
+    if (state.cooldown[id]) return '冷却中';
+    if (t.needFurnKey && state.missingFurn[t.needFurnKey]) return '缺家具';
+    if (t.needPower && !state.powerOn) return '未通电';
+    if (t.needPet) {
+      if (!state.hasPet) return '没养宠物';
+      if (state.petBusy) return '宠物忙碌';
+    }
+    if (id === 'craft_paper_plane') {
+      var need = state.planeMode === 'large' ? 2 : 1;
+      var have = state.bagPaper + state.cabPaper;
+      if (have < need) return '缺纸片(' + have + '/' + need + ')';
+      if (state.bagPaper < need && state.bagFull) return '背包已满';
+    }
+    if (id === 'play_paper_plane') {
+      var bp = totalPlanes('bag');
+      var cp = totalPlanes('cab');
+      if (bp + cp < 1) return '缺纸飞机';
+      if (bp < 1 && state.bagFull) return '背包已满';
+    }
+    return '';
+  }
+
+  function sourceItemsAndApplyEffect(id) {
+    if (id === 'draw_tissue') {
+      state.bagPaper += 2;
+      addLog('info', '抽纸完成：获得 2 个纸片（背包现有 ' + state.bagPaper + '）');
+      return;
+    }
+    if (id === 'craft_paper_plane') {
+      var need = state.planeMode === 'large' ? 2 : 1;
+      var takeFromCab = Math.max(0, need - state.bagPaper);
+      if (takeFromCab > 0) {
+        state.cabPaper -= takeFromCab;
+        state.bagPaper += takeFromCab;
+        addLog('info', '按需取料：从柜子取出 ' + takeFromCab + ' 个纸片');
+      }
+      state.bagPaper -= need;
+      if (state.planeMode === 'large') state.bagPlaneL += 1;
+      else state.bagPlaneS += 1;
+      return;
+    }
+    if (id === 'play_paper_plane') {
+      var prefer = state.planeMode === 'large' ? 'L' : 'S';
+      var alt = prefer === 'L' ? 'S' : 'L';
+      if (state['bagPlane' + prefer] > 0) {
+        state['bagPlane' + prefer] -= 1;
+      } else if (state['bagPlane' + alt] > 0) {
+        state['bagPlane' + alt] -= 1;
+      } else if (state['cabPlane' + prefer] > 0) {
+        state['cabPlane' + prefer] -= 1;
+        addLog('info', '按需取料：从柜子取出 1 个' + (prefer === 'L' ? '大' : '小') + '纸飞机');
+      } else if (state['cabPlane' + alt] > 0) {
+        state['cabPlane' + alt] -= 1;
+        addLog('info', '按需取料：从柜子取出 1 个' + (alt === 'L' ? '大' : '小') + '纸飞机');
+      }
+    }
+  }
+
+  function advanceStep() {
+    if (state.phase !== 'running') return;
+    state.cursor += 1;
+    if (state.cursor >= state.plan.length) {
+      finishRoutine();
+      return;
+    }
+    if (state.stamina < state.minStamina) {
+      stopRoutine('精力低于阈值（' + state.stamina + ' < ' + state.minStamina + '）', false);
+      return;
+    }
+    var id = state.plan[state.cursor];
+    var t = TASK_MAP[id];
+    var skipReason = evaluateSkip(id);
+    if (skipReason) {
+      state.results[id] = { status: 'skipped', reason: skipReason };
+      addLog('skip', '跳过「' + t.name + '」：' + skipReason);
+      renderAll();
+      state.timer = setTimeout(advanceStep, 180);
+      return;
+    }
+
+    state.results[id] = { status: 'running', reason: '执行中' };
+    state.progPct = 0;
+    renderAll();
+
+    var duration = 560;
+    var startAt = Date.now();
+    state.progTimer = setInterval(function () {
+      state.progPct = Math.min(100, Math.round(((Date.now() - startAt) / duration) * 100));
+      var bar = $('curActProg');
+      if (bar) bar.style.width = state.progPct + '%';
+    }, 60);
+
+    state.timer = setTimeout(function () {
+      if (state.progTimer) { clearInterval(state.progTimer); state.progTimer = null; }
+      if (state.phase !== 'running') return;
+      sourceItemsAndApplyEffect(id);
+      state.stamina = Math.max(0, state.stamina - t.cost);
+      state.capped[id] = true;
+      state.results[id] = { status: 'done', reason: '已完成' };
+      addLog('done', '完成「' + t.name + '」（精力 -' + t.cost + ' → ' + state.stamina + '）');
+      state.progPct = 0;
+      renderAll();
+      if (state.stamina < state.minStamina) {
+        stopRoutine('精力低于阈值（' + state.stamina + ' < ' + state.minStamina + '）', false);
+        return;
+      }
+      state.timer = setTimeout(advanceStep, 140);
+    }, duration);
+  }
+
+  function finishRoutine() {
+    clearTimers();
+    state.phase = 'completed';
+    state.progPct = 0;
+    var done = 0, skip = 0;
+    state.plan.forEach(function (id) {
+      var r = state.results[id];
+      if (!r) return;
+      if (r.status === 'done') done += 1;
+      if (r.status === 'skipped') skip += 1;
+    });
+    var msg = '日常完成：执行 ' + done + ' 项，跳过 ' + skip + ' 项';
+    addLog('done', msg);
+    showToast(msg, 'ok');
+    renderAll();
+  }
+
+  function loadScene(sceneId) {
+    clearTimers();
+    var sc = SCENES.find(function (x) { return x.id === sceneId; }) || SCENES[0];
+    state.activeScene = sc.id;
+    state.phase = 'idle';
+    state.plan = [];
+    state.cursor = -1;
+    state.results = {};
+    state.stopReason = '';
+    state.progPct = 0;
+    sc.apply(state);
+    state.logs = [];
+    addLog('info', '已加载场景「' + sc.name + '」：' + sc.note);
+    renderAll();
+  }
+
+  function moveOrderItem(fromIdx, toIdx) {
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= state.order.length || toIdx >= state.order.length || fromIdx === toIdx) return;
+    var item = state.order.splice(fromIdx, 1)[0];
+    state.order.splice(toIdx, 0, item);
+    renderList();
+  }
+
+  function renderScenes() {
+    var box = $('sceneGrid');
+    box.innerHTML = '';
+    SCENES.forEach(function (sc) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'scene-btn' + (state.activeScene === sc.id ? ' on' : '');
+      btn.textContent = sc.name;
+      btn.title = sc.note;
+      btn.addEventListener('click', function () { loadScene(sc.id); });
+      box.appendChild(btn);
+    });
+  }
+
+  function renderEnvControls() {
+    $('simStamina').value = state.stamina;
+    $('simStaminaVal').textContent = state.stamina;
+
+    var toggles = [
+      { label: state.powerOn ? '供电正常' : '停电中', on: state.powerOn, click: function () { state.powerOn = !state.powerOn; } },
+      { label: state.hasPet ? '已养宠物' : '没养宠物', on: state.hasPet, click: function () { state.hasPet = !state.hasPet; } },
+      { label: state.petBusy ? '宠物忙碌' : '宠物空闲', on: !state.petBusy, click: function () { state.petBusy = !state.petBusy; } },
+      { label: state.bagFull ? '背包已满' : '背包有空', on: !state.bagFull, click: function () { state.bagFull = !state.bagFull; } },
+      { label: state.missingFurn.hasMassage ? '缺按摩椅' : '有按摩椅', on: !state.missingFurn.hasMassage, click: function () { state.missingFurn.hasMassage = !state.missingFurn.hasMassage; } },
+      { label: state.missingFurn.hasMonkeyBar ? '缺云梯' : '有云梯', on: !state.missingFurn.hasMonkeyBar, click: function () { state.missingFurn.hasMonkeyBar = !state.missingFurn.hasMonkeyBar; } }
+    ];
+    var tBox = $('envToggles');
+    tBox.innerHTML = '';
+    toggles.forEach(function (tg) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-toggle ' + (tg.on ? 'on' : 'off');
+      b.textContent = tg.label;
+      b.addEventListener('click', function () { tg.click(); renderAll(); });
+      tBox.appendChild(b);
+    });
+
+    var invDefs = [
+      { key: 'bagPaper', label: '背包 · 纸片' },
+      { key: 'cabPaper', label: '柜子 · 纸片' },
+      { key: 'bagPlaneL', label: '背包 · 大纸飞机' },
+      { key: 'cabPlaneL', label: '柜子 · 大纸飞机' }
+    ];
+    var iBox = $('invGrid');
+    iBox.innerHTML = '';
+    invDefs.forEach(function (iv) {
+      var d = document.createElement('div');
+      d.className = 'inv-box';
+      d.innerHTML = '<div class="inv-label">' + iv.label + '</div>'
+        + '<div class="inv-ctrl"><button class="mini-step" data-d="-1" type="button" aria-label="减少">-</button>'
+        + '<b>' + state[iv.key] + '</b>'
+        + '<button class="mini-step" data-d="1" type="button" aria-label="增加">+</button></div>';
+      d.querySelectorAll('.mini-step').forEach(function (bt) {
+        bt.addEventListener('click', function () {
+          state[iv.key] = Math.max(0, state[iv.key] + parseInt(bt.getAttribute('data-d'), 10));
+          renderAll();
+        });
+      });
+      iBox.appendChild(d);
+    });
+
+    $('btnManualOp').disabled = state.phase !== 'running';
+    $('btnVanillaLow').disabled = state.phase !== 'running';
+  }
+
+  function renderLogs() {
+    var ul = $('logList');
+    ul.innerHTML = '';
+    state.logs.forEach(function (l) {
+      var li = document.createElement('li');
+      li.className = 'log-item ' + l.cls;
+      li.innerHTML = '<span class="log-time">' + l.t + '</span>' + l.msg;
+      ul.appendChild(li);
+    });
+  }
+
+  function renderEntryButton() {
+    var mount = $('drEntryMount');
+    mount.innerHTML = '';
+    var running = state.phase === 'running';
+    var doneCount = 0;
+    state.plan.forEach(function (id) {
+      var r = state.results[id];
+      if (r && (r.status === 'done' || r.status === 'skipped')) doneCount += 1;
+    });
+
+    if (state.variant === 'A') {
+      var pill = document.createElement('div');
+      pill.className = 'dr-entry-pill' + (running ? ' running' : '');
+      pill.setAttribute('data-interactive', '');
+
+      var main = document.createElement('button');
+      main.type = 'button';
+      main.className = 'dr-pill-main';
+      main.title = running ? '点击立即停止日常' : '点击一键按顺序执行日常';
+      main.innerHTML = running
+        ? SVG_STOP() + '<span>' + doneCount + '/' + state.plan.length + '</span>'
+        : SVG_PLAY() + '<span>日常</span>';
+      main.addEventListener('click', function () {
+        if (state.phase === 'running') stopRoutine('已手动停止', true);
+        else startRoutine();
+      });
+
+      var gear = document.createElement('button');
+      gear.type = 'button';
+      gear.className = 'dr-pill-gear' + (state.panelOpen ? ' open' : '');
+      gear.title = state.panelOpen ? '收起配置面板' : '展开配置面板';
+      gear.setAttribute('aria-label', gear.title);
+      gear.innerHTML = SVG_GEAR();
+      gear.addEventListener('click', function () {
+        state.panelOpen = !state.panelOpen;
+        renderPanelVisibility();
+        renderEntryButton();
+      });
+
+      pill.appendChild(main);
+      pill.appendChild(gear);
+      mount.appendChild(pill);
+    } else {
+      var sq = document.createElement('button');
+      sq.type = 'button';
+      sq.className = 'dr-entry-sq' + (running ? ' running' : '');
+      sq.setAttribute('data-interactive', '');
+      sq.title = '一键日常（点击展开/收起面板）';
+      sq.innerHTML = SVG_LIST() + '<span>日常</span>'
+        + (running ? '<span class="dr-sq-badge">' + doneCount + '/' + state.plan.length + '</span>' : '');
+      sq.addEventListener('click', function () {
+        state.panelOpen = !state.panelOpen;
+        renderPanelVisibility();
+        renderEntryButton();
+      });
+      mount.appendChild(sq);
+    }
+  }
+
+  function renderPanelVisibility() {
+    var p = $('drPanel');
+    p.classList.toggle('hidden', !state.panelOpen);
+    p.classList.toggle('left-b', state.variant === 'B');
+  }
+
+  function renderList() {
+    var box = $('drList');
+    box.innerHTML = '';
+    var locked = state.phase === 'running';
+
+    state.order.forEach(function (id, idx) {
+      var t = TASK_MAP[id];
+      var on = !!state.enabled[id];
+      var res = state.results[id];
+      var row = document.createElement('div');
+      row.className = 'dr-row' + (on ? '' : ' disabled') + (res && res.status !== 'pending' ? ' ' + res.status : '');
+      row.setAttribute('role', 'listitem');
+      row.setAttribute('data-id', id);
+      row.draggable = !locked;
+
+      var grip = document.createElement('span');
+      grip.className = 'dr-grip';
+      grip.title = locked ? '运行中暂停拖拽' : '拖动调整执行顺序';
+      grip.innerHTML = SVG_GRIP();
+
+      var num = document.createElement('span');
+      num.className = 'dr-idx';
+      num.textContent = String(idx + 1).padStart(2, '0');
+
+      var chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.className = 'dr-chk';
+      chk.checked = on;
+      chk.disabled = locked;
+      chk.setAttribute('aria-label', '启用 ' + t.name);
+      chk.addEventListener('change', function () {
+        state.enabled[id] = chk.checked;
+        renderPanelHeaderAndFooter();
+        row.classList.toggle('disabled', !chk.checked);
+      });
+
+      var nm = document.createElement('span');
+      nm.className = 'dr-name';
+      nm.textContent = t.name;
+
+      var tag = document.createElement('span');
+      tag.className = 'dr-tag' + (t.tagCls ? ' ' + t.tagCls : '');
+      if (id === 'craft_paper_plane') {
+        tag.textContent = state.planeMode === 'large' ? '耗2纸' : '耗1纸';
+      } else {
+        tag.textContent = t.tag;
+      }
+
+      var right = document.createElement('div');
+      right.className = 'dr-right';
+
+      if (res && res.status !== 'pending') {
+        var st = document.createElement('span');
+        st.className = 'dr-status ' + res.status;
+        st.textContent = res.reason || res.status;
+        st.title = res.reason || '';
+        right.appendChild(st);
+      } else {
+        var up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'dr-move';
+        up.disabled = locked || idx === 0;
+        up.title = '上移';
+        up.setAttribute('aria-label', t.name + ' 上移');
+        up.innerHTML = SVG_UP();
+        up.addEventListener('click', function () { moveOrderItem(idx, idx - 1); });
+
+        var dn = document.createElement('button');
+        dn.type = 'button';
+        dn.className = 'dr-move';
+        dn.disabled = locked || idx === state.order.length - 1;
+        dn.title = '下移';
+        dn.setAttribute('aria-label', t.name + ' 下移');
+        dn.innerHTML = SVG_DOWN();
+        dn.addEventListener('click', function () { moveOrderItem(idx, idx + 1); });
+
+        right.appendChild(up);
+        right.appendChild(dn);
+      }
+
+      row.appendChild(grip);
+      row.appendChild(num);
+      row.appendChild(chk);
+      row.appendChild(nm);
+      row.appendChild(tag);
+      row.appendChild(right);
+
+      // HTML5 Drag & Drop（上下半区琥珀插入线）
+      row.addEventListener('dragstart', function (e) {
+        if (locked) { e.preventDefault(); return; }
+        state.dragSrcId = id;
+        row.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', id);
+        }
+      });
+      row.addEventListener('dragend', function () {
+        state.dragSrcId = null;
+        row.classList.remove('dragging');
+        box.querySelectorAll('.drop-before,.drop-after').forEach(function (el) {
+          el.classList.remove('drop-before', 'drop-after');
+        });
+      });
+      row.addEventListener('dragover', function (e) {
+        if (locked || !state.dragSrcId || state.dragSrcId === id) return;
+        e.preventDefault();
+        var rect = row.getBoundingClientRect();
+        var before = (e.clientY - rect.top) < rect.height / 2;
+        row.classList.toggle('drop-before', before);
+        row.classList.toggle('drop-after', !before);
+      });
+      row.addEventListener('dragleave', function () {
+        row.classList.remove('drop-before', 'drop-after');
+      });
+      row.addEventListener('drop', function (e) {
+        if (locked || !state.dragSrcId || state.dragSrcId === id) return;
+        e.preventDefault();
+        var rect = row.getBoundingClientRect();
+        var before = (e.clientY - rect.top) < rect.height / 2;
+        var fromIdx = state.order.indexOf(state.dragSrcId);
+        var toIdx = state.order.indexOf(id);
+        if (!before) toIdx += 1;
+        if (fromIdx < toIdx) toIdx -= 1;
+        row.classList.remove('drop-before', 'drop-after');
+        moveOrderItem(fromIdx, toIdx);
+      });
+
+      box.appendChild(row);
+    });
+  }
+
+  function renderPanelHeaderAndFooter() {
+    var cnt = getEnabledCount();
+    $('drCount').textContent = cnt + '/' + state.order.length;
+    $('cfgMinStamina').value = state.minStamina;
+    $('cfgMinStaminaVal').textContent = state.minStamina;
+    $('modeLarge').classList.toggle('on', state.planeMode === 'large');
+    $('modeSmall').classList.toggle('on', state.planeMode === 'small');
+
+    var locked = state.phase === 'running';
+    $('cfgMinStamina').disabled = locked;
+    $('modeLarge').disabled = locked;
+    $('modeSmall').disabled = locked;
+    $('btnAllOn').disabled = locked;
+    $('btnAllOff').disabled = locked;
+    $('btnResetOrder').disabled = locked;
+
+    var badge = $('drStateBadge');
+    var sum = $('drSummary');
+    var cta = $('drCtaBtn');
+    var done = 0, skip = 0;
+    state.plan.forEach(function (id) {
+      var r = state.results[id];
+      if (!r) return;
+      if (r.status === 'done') done += 1;
+      if (r.status === 'skipped') skip += 1;
+    });
+
+    sum.className = 'dr-summary';
+    if (state.phase === 'running') {
+      badge.className = 'dr-state-badge running';
+      badge.textContent = '执行中';
+      sum.textContent = '进行中 ' + (done + skip) + '/' + state.plan.length + ' · 完成 ' + done + ' · 跳过 ' + skip;
+      cta.className = 'dr-cta stop';
+      cta.innerHTML = SVG_STOP() + '<span>停止执行</span>';
+    } else if (state.phase === 'completed') {
+      badge.className = 'dr-state-badge completed';
+      badge.textContent = '已完成';
+      sum.textContent = '本轮完成 ' + done + ' 项 · 跳过 ' + skip + ' 项';
+      cta.className = 'dr-cta';
+      cta.innerHTML = SVG_PLAY() + '<span>再次执行</span>';
+    } else if (state.phase === 'stopped') {
+      badge.className = 'dr-state-badge stopped';
+      badge.textContent = '已停止';
+      sum.className = 'dr-summary warn';
+      sum.textContent = state.stopReason;
+      cta.className = 'dr-cta';
+      cta.innerHTML = SVG_PLAY() + '<span>重新执行</span>';
+    } else {
+      badge.className = 'dr-state-badge';
+      badge.textContent = '空闲';
+      sum.textContent = '已勾选 ' + cnt + ' 项，点击按顺序执行';
+      cta.className = 'dr-cta';
+      cta.innerHTML = SVG_PLAY() + '<span>一键执行</span>';
+    }
+  }
+
+  function renderHudStatus() {
+    var dot = $('powerDot');
+    dot.classList.toggle('off', !state.powerOn);
+    $('roomStatusText').textContent = '灾后家内 · '
+      + (state.powerOn ? '供电正常' : '停电中') + ' · '
+      + (state.hasPet ? (state.petBusy ? '宠物忙碌' : '已养宠物') : '未养宠物');
+
+    $('hudStaminaVal').textContent = state.stamina + ' / 100';
+    var fill = $('hudStaminaFill');
+    fill.style.width = state.stamina + '%';
+    fill.classList.toggle('low', state.stamina < state.minStamina);
+    $('hudThreshMark').style.left = state.minStamina + '%';
+
+    $('hudInvMini').innerHTML =
+      '<span>背包 <b>' + state.bagPaper + '纸/' + totalPlanes('bag') + '机</b></span>'
+      + '<span>柜子 <b>' + state.cabPaper + '纸/' + totalPlanes('cab') + '机</b></span>';
+
+    var box = $('curActBox');
+    var ring = $('heroRing');
+    if (state.phase === 'running' && state.cursor >= 0 && state.cursor < state.plan.length) {
+      var t = TASK_MAP[state.plan[state.cursor]];
+      box.classList.add('busy');
+      ring.classList.add('active');
+      $('curActTitle').textContent = t.name + '中…';
+      $('curActSub').textContent = '步骤 ' + (state.cursor + 1) + '/' + state.plan.length + ' · DailyRoutine';
+      $('heroLabel').textContent = '正在执行：' + t.name;
+    } else if (state.phase === 'stopped') {
+      box.classList.remove('busy');
+      ring.classList.remove('active');
+      $('curActProg').style.width = '0%';
+      $('curActTitle').textContent = '已停止';
+      $('curActSub').textContent = state.stopReason;
+      $('heroLabel').textContent = '角色已停下';
+    } else {
+      box.classList.remove('busy');
+      ring.classList.remove('active');
+      $('curActProg').style.width = '0%';
+      $('curActTitle').textContent = state.phase === 'completed' ? '日常完成' : '当前无动作';
+      $('curActSub').textContent = state.phase === 'completed' ? '再点一键可从头扫描' : '等待触发一键日常';
+      $('heroLabel').textContent = '角色待机中';
+    }
+
+    $('varA').classList.toggle('on', state.variant === 'A');
+    $('varB').classList.toggle('on', state.variant === 'B');
+  }
+
+  function renderAll() {
+    renderScenes();
+    renderEnvControls();
+    renderEntryButton();
+    renderPanelVisibility();
+    renderPanelHeaderAndFooter();
+    renderList();
+    renderHudStatus();
+    renderLogs();
+  }
+
+  // 事件绑定
+  $('simStamina').addEventListener('input', function () {
+    state.stamina = parseInt(this.value, 10);
+    $('simStaminaVal').textContent = state.stamina;
+    renderHudStatus();
+  });
+  $('cfgMinStamina').addEventListener('input', function () {
+    state.minStamina = parseInt(this.value, 10);
+    $('cfgMinStaminaVal').textContent = state.minStamina;
+    renderHudStatus();
+  });
+  $('modeLarge').addEventListener('click', function () {
+    state.planeMode = 'large';
+    renderPanelHeaderAndFooter();
+    renderList();
+  });
+  $('modeSmall').addEventListener('click', function () {
+    state.planeMode = 'small';
+    renderPanelHeaderAndFooter();
+    renderList();
+  });
+  $('btnAllOn').addEventListener('click', function () {
+    state.enabled = allIdsSet();
+    renderPanelHeaderAndFooter();
+    renderList();
+  });
+  $('btnAllOff').addEventListener('click', function () {
+    state.enabled = {};
+    renderPanelHeaderAndFooter();
+    renderList();
+  });
+  $('btnResetOrder').addEventListener('click', function () {
+    state.order = DEFAULT_TASKS.map(function (t) { return t.id; });
+    state.results = {};
+    state.phase = 'idle';
+    addLog('info', '已恢复推荐默认顺序（抽纸 → 制作纸飞机 → 玩纸飞机）');
+    renderAll();
+  });
+  $('drCloseBtn').addEventListener('click', function () {
+    state.panelOpen = false;
+    renderPanelVisibility();
+    renderEntryButton();
+  });
+  $('drCtaBtn').addEventListener('click', function () {
+    if (state.phase === 'running') stopRoutine('已手动停止', true);
+    else startRoutine();
+  });
+  $('btnManualOp').addEventListener('click', function () {
+    if (state.phase === 'running') stopRoutine('检测到玩家手动操作', true);
+  });
+  $('btnVanillaLow').addEventListener('click', function () {
+    if (state.phase === 'running') stopRoutine('原版提示精力不足', false);
+  });
+  $('varA').addEventListener('click', function () {
+    state.variant = 'A';
+    renderEntryButton();
+    renderPanelVisibility();
+    renderHudStatus();
+  });
+  $('varB').addEventListener('click', function () {
+    state.variant = 'B';
+    renderEntryButton();
+    renderPanelVisibility();
+    renderHudStatus();
+  });
+
+  loadScene('morning');
+})();
+</script>
+</body>
+</html>

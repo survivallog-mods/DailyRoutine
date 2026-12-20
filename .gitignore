@@ -1,0 +1,6 @@
+bin/
+obj/
+release/
+coscli_output/
+发版物料/
+build.log
