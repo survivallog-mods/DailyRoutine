@@ -71,4 +71,33 @@ st.BeginRun(RoutineCatalog.NormalizeOrder(null), RoutineCatalog.NormalizeEnabled
 st.CountSummary(out int d2, out int s2, out int a2);
 Check(st.Cursor == -1 && st.StopReason == "" && d2 == 0 && s2 == 0 && a2 == 0, "rerun resets previous state");
 
+var locs = new Dictionary<string, RoutineCatalog.TaskPoint>(StringComparer.Ordinal)
+{
+    ["pull_up"] = new("pull_up", true, 1, 20f, 0f),
+    ["play_game"] = new("play_game", true, 1, 2f, 0f),
+    ["monkey_bar"] = new("monkey_bar", true, 2, 1f, 0f),
+    ["draw_tissue"] = new("draw_tissue", true, 1, 30f, 0f),
+    ["craft_paper_plane"] = new("craft_paper_plane", true, 1, 3f, 0f),
+    ["play_paper_plane"] = new("play_paper_plane", true, 1, 1f, 0f),
+    ["use_toilet"] = new("use_toilet", true, 1, 18f, 0f),
+    ["wash_hands"] = new("wash_hands", true, 1, 19f, 0f),
+    ["listen_music"] = new("listen_music", true, 2, 0f, 0f),
+};
+var smart = RoutineCatalog.PlanSmartOrder(locs, 1, 0f, 0f);
+Check(smart.Count == 17 && new HashSet<string>(smart).Count == 17, "smart sort keeps all 17 unique");
+Check(smart[0] == "play_game" && smart[1] == "pull_up" && smart[2] == "monkey_bar", "smart sort orders found buff tasks by floor and distance");
+Check(smart[3] == "yoga" && smart[4] == "push_up", "smart sort places missing buff tasks at end of buff tier");
+Check(smart.IndexOf("draw_tissue") < smart.IndexOf("craft_paper_plane"), "smart sort keeps draw_tissue before craft_paper_plane");
+Check(smart.IndexOf("craft_paper_plane") < smart.IndexOf("play_paper_plane"), "smart sort keeps craft_paper_plane before play_paper_plane");
+Check(smart.IndexOf("listen_music") < smart.IndexOf("use_toilet"), "smart sort continues on monkey_bar floor 2 before going to floor 1");
+
+var locsMissingPrereq = new Dictionary<string, RoutineCatalog.TaskPoint>(StringComparer.Ordinal)
+{
+    ["craft_paper_plane"] = new("craft_paper_plane", true, 1, 1f, 0f),
+    ["play_paper_plane"] = new("play_paper_plane", true, 1, 2f, 0f),
+};
+var smart2 = RoutineCatalog.PlanSmartOrder(locsMissingPrereq, 1, 0f, 0f);
+Check(smart2.IndexOf("craft_paper_plane") < smart2.IndexOf("play_paper_plane"), "missing draw_tissue does not block craft/play");
+Check(smart2[5] == "craft_paper_plane" && smart2[6] == "play_paper_plane", "smart sort proceeds when prereq missing");
+
 Console.WriteLine($"ALL {pass} TESTS PASSED");

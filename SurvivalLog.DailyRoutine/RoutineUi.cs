@@ -242,6 +242,19 @@ internal static class RoutineUi
                 RoutineRunner.Bump();
                 PushToast("已恢复推荐默认顺序", "ok");
                 break;
+            case "smartSort":
+                if (RoutineRunner.IsRunning()) return;
+                if (!HomeContext.IsPostDisasterHome(out var sw, out var sr))
+                {
+                    PushToast("仅灾后家内可智能排序", "warn");
+                    break;
+                }
+                var smartOrd = RoutineSmartSort.ComputeOrder(sw, sr, out int located);
+                DailyRoutinePlugin.CfgOrderCsv.Value = string.Join(",", smartOrd);
+                DailyRoutinePlugin.SaveConfig();
+                RoutineRunner.Bump();
+                PushToast($"已按 Buff 优先与距离优化排序（定位 {located} 项）", "ok");
+                break;
         }
     }
 

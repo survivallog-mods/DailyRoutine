@@ -47,6 +47,8 @@
     + '#drPanel .dr-links{display:flex;align-items:center;gap:6px;}'
     + '#drPanel .dr-link{padding:2px 7px;border-radius:5px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.04);color:#b9c1cc;font-size:11px;}'
     + '#drPanel .dr-link:hover:not(:disabled){border-color:#ffd54f;color:#ffd54f;}'
+    + '#drPanel .dr-link.smart{border-color:rgba(255,213,79,0.45);color:#ffd54f;background:rgba(255,213,79,0.1);}'
+    + '#drPanel .dr-link.smart:hover:not(:disabled){border-color:#ffd54f;background:rgba(255,213,79,0.2);}'
     + '#drPanel .dr-hint{margin-left:auto;font-size:10.5px;color:#8a94a3;}'
     + '#drPanel .dr-list{flex:1 1 auto;min-height:140px;max-height:388px;overflow-y:auto;padding:6px 8px;display:flex;flex-direction:column;gap:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.22) transparent;}'
     + '#drPanel .dr-list::-webkit-scrollbar{width:6px;height:6px;}'
@@ -116,7 +118,29 @@
   var panelOpen = false;
   var toastTimer = null;
   var dragSrcId = null;
+  var dragScrollSpeed = 0;
+  var dragScrollRaf = 0;
+  var dragListEl = null;
   var curState = null;
+
+  function stopDragScroll() {
+    dragScrollSpeed = 0;
+    if (dragScrollRaf) { cancelAnimationFrame(dragScrollRaf); dragScrollRaf = 0; }
+  }
+  function tickDragScroll() {
+    if (!dragSrcId || !dragListEl || !dragScrollSpeed) { dragScrollRaf = 0; return; }
+    dragListEl.scrollTop += dragScrollSpeed;
+    dragScrollRaf = requestAnimationFrame(tickDragScroll);
+  }
+  function updateDragScroll(clientY) {
+    if (!dragSrcId || !dragListEl) { stopDragScroll(); return; }
+    var rect = dragListEl.getBoundingClientRect(), zone = 48, speed = 0;
+    if (clientY < rect.top + zone) speed = -Math.max(4, Math.min(16, Math.ceil((rect.top + zone - clientY) / 3)));
+    else if (clientY > rect.bottom - zone) speed = Math.max(4, Math.min(16, Math.ceil((clientY - (rect.bottom - zone)) / 3)));
+    dragScrollSpeed = speed;
+    if (speed && !dragScrollRaf) dragScrollRaf = requestAnimationFrame(tickDragScroll);
+    else if (!speed) stopDragScroll();
+  }
 
   function send(cmd, payload) {
     var data = { cmd: cmd };
@@ -170,7 +194,8 @@
       + '<button id="drAllOn" class="dr-link" type="button" data-interactive>全选</button>'
       + '<button id="drAllOff" class="dr-link" type="button" data-interactive>全不选</button>'
       + '<button id="drReset" class="dr-link" type="button" data-interactive>默认顺序</button>'
-      + '<span class="dr-hint">拖拽或点 ↑↓ 调序</span>'
+      + '<button id="drSmartSort" class="dr-link smart" type="button" data-interactive title="Buff任务优先，其余按家具距离优化路线">智能排序</button>'
+      + '<span class="dr-hint">拖拽调序</span>'
       + '</div></div>'
       + '<div id="drList" class="dr-list" role="list"></div>'
       + '<footer class="dr-foot">'
@@ -213,6 +238,11 @@
     });
     root.querySelector('#drAllOff').addEventListener('click', function () { send('setEnabled', { value: '' }); });
     root.querySelector('#drReset').addEventListener('click', function () { send('resetOrder'); });
+    root.querySelector('#drSmartSort').addEventListener('click', function () { send('smartSort'); });
+    dragListEl = root.querySelector('#drList');
+    dragListEl.addEventListener('dragover', function (e) { if (dragSrcId) { e.preventDefault(); updateDragScroll(e.clientY); } });
+    dragListEl.addEventListener('drop', stopDragScroll);
+    window.addEventListener('dragend', function () { dragSrcId = null; stopDragScroll(); });
   }
 
   function mountPillIntoVerticalTools() {
@@ -281,6 +311,7 @@
     root.querySelector('#drAllOn').disabled = running;
     root.querySelector('#drAllOff').disabled = running;
     root.querySelector('#drReset').disabled = running;
+    root.querySelector('#drSmartSort').disabled = running;
 
     var badge = root.querySelector('#drBadge');
     var sum = root.querySelector('#drSum');
@@ -314,6 +345,7 @@
     }
 
     var list = root.querySelector('#drList');
+    var prevScroll = list.scrollTop;
     list.innerHTML = '';
     tasks.forEach(function (t, idx) {
       var row = document.createElement('div');
@@ -410,19 +442,12 @@
 
       row.addEventListener('dragstart', function (e) {
         if (running) { e.preventDefault(); return; }
-        dragSrcId = t.id;
-        row.classList.add('dragging');
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', t.id);
-        }
+        dragSrcId = t.id; row.classList.add('dragging');
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); }
       });
       row.addEventListener('dragend', function () {
-        dragSrcId = null;
-        row.classList.remove('dragging');
-        list.querySelectorAll('.drop-before,.drop-after').forEach(function (el) {
-          el.classList.remove('drop-before', 'drop-after');
-        });
+        dragSrcId = null; stopDragScroll(); row.classList.remove('dragging');
+        list.querySelectorAll('.drop-before,.drop-after').forEach(function (el) { el.classList.remove('drop-before', 'drop-after'); });
       });
       row.addEventListener('dragover', function (e) {
         if (running || !dragSrcId || dragSrcId === t.id) return;
@@ -449,6 +474,7 @@
 
       list.appendChild(row);
     });
+    list.scrollTop = prevScroll;
   }
 
   function showToast(msg, kind) {

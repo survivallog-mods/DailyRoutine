@@ -42,8 +42,6 @@ internal static class ActionDispatch
 
     private static IntPtr _cachedWorldPtr;
     private static readonly Dictionary<string, int[]> DynamicFuncIds = new(StringComparer.Ordinal);
-    private static int _largePlaneItemId = LargePlaneItemConfigId;
-    private static int _smallPlaneItemId = SmallPlaneItemConfigId;
 
     private struct StepVerifyCtx
     {
@@ -62,8 +60,6 @@ internal static class ActionDispatch
     {
         _cachedWorldPtr = IntPtr.Zero;
         DynamicFuncIds.Clear();
-        _largePlaneItemId = LargePlaneItemConfigId;
-        _smallPlaneItemId = SmallPlaneItemConfigId;
         _verifyCtx = default;
         CraftStepOps.ClearContext();
     }
@@ -74,8 +70,6 @@ internal static class ActionDispatch
         if (wptr != IntPtr.Zero && wptr == _cachedWorldPtr) return;
         _cachedWorldPtr = wptr;
         DynamicFuncIds.Clear();
-        _largePlaneItemId = LargePlaneItemConfigId;
-        _smallPlaneItemId = SmallPlaneItemConfigId;
 
         try
         {
@@ -105,21 +99,6 @@ internal static class ActionDispatch
                     if (hits.Count > 0) DynamicFuncIds[def.Id] = hits.ToArray();
                 }
             }
-
-            var itemDict = cm._Config_Item_Dict;
-            if (itemDict != null)
-            {
-                foreach (var kv in itemDict)
-                {
-                    var it = kv.Value;
-                    if (it == null) continue;
-                    var nm = it.ItemName_Local ?? it.ItemName ?? "";
-                    if (nm.Contains("大纸飞机", StringComparison.Ordinal))
-                        _largePlaneItemId = it.ID;
-                    else if (nm == "纸飞机" || nm.Contains("小纸飞机", StringComparison.Ordinal))
-                        _smallPlaneItemId = it.ID;
-                }
-            }
         }
         catch { }
     }
@@ -140,6 +119,8 @@ internal static class ActionDispatch
         };
     }
 
+    internal static int[] GetCandidateFuncIdsForSort(TaskDef def) => GetCandidateFuncIds(def);
+
     private static int[] GetCandidateFuncIds(TaskDef def)
     {
         if (DynamicFuncIds.TryGetValue(def.Id, out var dyn) && dyn.Length > 0) return dyn;
@@ -150,8 +131,8 @@ internal static class ActionDispatch
     {
         var mode = RoutineCatalog.NormalizePlaneMode(planeMode);
         var prefs = mode == "large"
-            ? new[] { _largePlaneItemId, _smallPlaneItemId, HugePlaneItemConfigId }
-            : new[] { _smallPlaneItemId, _largePlaneItemId, HugePlaneItemConfigId };
+            ? new[] { LargePlaneItemConfigId, SmallPlaneItemConfigId, HugePlaneItemConfigId }
+            : new[] { SmallPlaneItemConfigId, LargePlaneItemConfigId, HugePlaneItemConfigId };
 
         if (!ItemSourcer.EnsureItemsInBag(world, role.InstanceId, prefs, 1, out int matchedItemId, out _, out var fail))
         {

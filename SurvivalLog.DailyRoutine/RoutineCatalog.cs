@@ -111,4 +111,102 @@ public static class RoutineCatalog
         if (value > 100) return 100;
         return value;
     }
+
+    public readonly struct TaskPoint
+    {
+        public readonly string Id;
+        public readonly bool Found;
+        public readonly int Floor;
+        public readonly float X;
+        public readonly float Z;
+
+        public TaskPoint(string id, bool found, int floor, float x, float z)
+        {
+            Id = id;
+            Found = found;
+            Floor = floor;
+            X = x;
+            Z = z;
+        }
+    }
+
+    private static readonly string[] BuffPriorityIds = { "yoga", "pull_up", "monkey_bar", "play_game", "push_up" };
+    private static readonly HashSet<string> BuffPrioritySet = new(BuffPriorityIds, StringComparer.Ordinal);
+
+    public static List<string> PlanSmartOrder(
+        IReadOnlyDictionary<string, TaskPoint> locations, int startFloor, float startX, float startZ)
+    {
+        var result = new List<string>(All.Count);
+        int curFloor = startFloor;
+        float curX = startX, curZ = startZ;
+
+        var buffFound = new List<TaskPoint>();
+        var buffMissing = new List<string>();
+        for (int i = 0; i < BuffPriorityIds.Length; i++)
+        {
+            var id = BuffPriorityIds[i];
+            if (locations != null && locations.TryGetValue(id, out var pt) && pt.Found) buffFound.Add(pt);
+            else buffMissing.Add(id);
+        }
+
+        while (buffFound.Count > 0)
+        {
+            int bestIdx = PickNearestIndex(buffFound, curFloor, curX, curZ, null);
+            var chosen = buffFound[bestIdx];
+            buffFound.RemoveAt(bestIdx);
+            result.Add(chosen.Id);
+            curFloor = chosen.Floor; curX = chosen.X; curZ = chosen.Z;
+        }
+        result.AddRange(buffMissing);
+
+        var otherFound = new List<TaskPoint>();
+        var otherFoundSet = new HashSet<string>(StringComparer.Ordinal);
+        var otherMissing = new List<string>();
+        for (int i = 0; i < All.Count; i++)
+        {
+            var id = All[i].Id;
+            if (BuffPrioritySet.Contains(id)) continue;
+            if (locations != null && locations.TryGetValue(id, out var pt) && pt.Found)
+            {
+                otherFound.Add(pt);
+                otherFoundSet.Add(id);
+            }
+            else otherMissing.Add(id);
+        }
+
+        var emitted = new HashSet<string>(result, StringComparer.Ordinal);
+        while (otherFound.Count > 0)
+        {
+            int bestIdx = PickNearestIndex(otherFound, curFloor, curX, curZ, id =>
+            {
+                if (id == "craft_paper_plane" && otherFoundSet.Contains("draw_tissue") && !emitted.Contains("draw_tissue"))
+                    return false;
+                if (id == "play_paper_plane" && otherFoundSet.Contains("craft_paper_plane") && !emitted.Contains("craft_paper_plane"))
+                    return false;
+                return true;
+            });
+            var chosen = otherFound[bestIdx];
+            otherFound.RemoveAt(bestIdx);
+            result.Add(chosen.Id);
+            emitted.Add(chosen.Id);
+            curFloor = chosen.Floor; curX = chosen.X; curZ = chosen.Z;
+        }
+        result.AddRange(otherMissing);
+        return result;
+    }
+
+    private static int PickNearestIndex(List<TaskPoint> pool, int curFloor, float curX, float curZ, Func<string, bool> allowed)
+    {
+        int bestIdx = -1;
+        float bestCost = float.MaxValue;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var pt = pool[i];
+            if (allowed != null && !allowed(pt.Id)) continue;
+            float dx = pt.X - curX, dz = pt.Z - curZ;
+            float cost = Math.Abs(pt.Floor - curFloor) * 50f + MathF.Sqrt(dx * dx + dz * dz);
+            if (cost < bestCost) { bestCost = cost; bestIdx = i; }
+        }
+        return bestIdx >= 0 ? bestIdx : 0;
+    }
 }
