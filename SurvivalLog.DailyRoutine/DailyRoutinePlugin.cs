@@ -14,7 +14,7 @@ public sealed class DailyRoutinePlugin : BasePlugin
 {
     public const string Guid = "com.local.survivallog.dailyroutine";
     public const string Name = "DailyRoutine";
-    public const string Version = "0.1.0";
+    public const string Version = "1.0.0";
 
     internal static new ManualLogSource Log;
     internal static ConfigEntry<bool> CfgEnabled;
