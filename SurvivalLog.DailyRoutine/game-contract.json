@@ -1,0 +1,37 @@
+{
+  "contractSpec": 1,
+  "verifiedGamekb": "",
+  "events": [
+    { "kind": "notify", "name": "EnumNotify_Action.BreakCurAction", "value": 6002, "why": "监听玩家打断动作立即停止自动日常" },
+    { "kind": "notify", "name": "EnumNotify_Action.ClearActionList", "value": 6005, "why": "监听清空动作队列立即停止自动日常" },
+    { "kind": "notify", "name": "EnumNotify_Action.InputPosition", "value": 6014, "why": "监听玩家点击地面移动立即停止自动日常" },
+    { "kind": "notify", "name": "EnumNotify_MapJump.CrossFloorMainActionsRequest", "value": 13001, "why": "派发跨楼层家具功能交互动作链" },
+    { "kind": "redux", "name": "Ac_ToolTable_Close" },
+    { "kind": "redux", "name": "Ac_ToolTable_Make" },
+    { "kind": "redux", "name": "Ac_ToolTable_RecipeClick" },
+    { "kind": "redux", "name": "Ac_ToolTable_ResultConfirm" },
+    { "kind": "postMessage", "name": "DAILY_ROUTINE", "pageId": "CoreUI1", "why": "CoreUI1 日常按钮与配置面板回传启停和排序命令" }
+  ],
+  "tables": [
+    { "table": "Config_Furniture", "cols": ["BagId", "FurnitureFunc", "Name", "Name_Local"] },
+    { "table": "Config_FurnitureFunc", "cols": ["ID", "BtnName", "BtnName_Local", "DailyMax", "FunCD", "ActionIds"], "keys": [35, 37, 202, 203, 204, 205, 211, 212, 226, 241, 1615, 1718, 1719, 1720, 7241, 7242, 80069, 80070], "watch": ["schema", "rowSemantics"], "invariant": "17 项日常对应的家具功能 ID、每日上限与动作链不变" },
+    { "table": "Config_ProductionList", "cols": ["ID"], "keys": [25, 27], "watch": ["schema", "rowSemantics"], "invariant": "小纸飞机(25)与大纸飞机(27)配方 ID 不变" }
+  ],
+  "enums": [
+    { "type": "GameCore.HotUpdate.WorldStateType", "used": [2], "why": "仅 PostDisaster=2 灾后家内可运行" },
+    { "type": "GameCore.HotUpdate.AttrName", "used": [3], "why": "Stamina=3 读取当前精力做低精力保护" },
+    { "type": "GameCore.HotUpdate.HandMadeState", "used": [0, 1], "why": "Idle=0/Making=1 判定工作台空闲与纸飞机制作完成" },
+    { "type": "GameCore.HotUpdate.SmartRecommendType", "used": [14], "why": "PetInteract=14 构造宠物抚摸/扔球推荐芯片" }
+  ],
+  "webui": {
+    "pages": [
+      { "dir": "CoreUI1", "mode": "inject", "anchors": [".vertical-tools", "ui-btn", "icon-sq", "interactive-btn", "data-interactive"], "risk": "入口按钮插入 .vertical-tools 首位并复用官方按钮类与穿透标记" }
+    ]
+  },
+  "chains": [
+    "CoreUI1(postMessage DAILY_ROUTINE) -> RoutineUi(PageMap.RegisterCallback/MessageEmitted) -> RoutineRunner",
+    "ActionDispatch -> EnumNotify_MapJump.CrossFloorMainActionsRequest & SmartRecommendManager.TryExecutePetInteractChip",
+    "CraftStepOps -> Ac_ToolTable_{RecipeClick,Make,ResultConfirm,Close} -> 纸飞机工作台全自动制作",
+    "EventDispatcher(BreakCurAction/ClearActionList/InputPosition) -> RoutineRunner 手动打断停机"
+  ]
+}
