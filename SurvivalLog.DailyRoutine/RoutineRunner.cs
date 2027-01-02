@@ -62,6 +62,12 @@ internal static class RoutineRunner
             return false;
         }
 
+        if (DailyRoutinePlugin.CfgAutoSmartSort.Value)
+        {
+            RoutineSmartSort.ApplySmartSort(world, role, out _, out _, out _, out _, out var missingIds);
+            RoutineUi.UpdateCachedMissing(missingIds);
+        }
+
         var order = RoutineCatalog.NormalizeOrder(DailyRoutinePlugin.CfgOrderCsv.Value);
         var enabled = RoutineCatalog.NormalizeEnabled(DailyRoutinePlugin.CfgEnabledIdsCsv.Value);
         int minStam = RoutineCatalog.ClampMinStamina(DailyRoutinePlugin.CfgMinStamina.Value);
@@ -247,6 +253,19 @@ internal static class RoutineRunner
 
         if (res.Outcome == DispatchOutcome.LowStamina)
         {
+            int minStam = RoutineCatalog.ClampMinStamina(DailyRoutinePlugin.CfgMinStamina.Value);
+            float curStam = HomeContext.GetStamina(role);
+            if (curStam >= 0f && curStam >= minStam)
+            {
+                var reason = string.IsNullOrEmpty(res.SkipReason) ? "精力未达门槛" : res.SkipReason;
+                DailyRoutinePlugin.Log?.LogInfo($"[DailyRoutine.Runner] #{State.Cursor + 1} {id} -> Skipped({reason}, stam={curStam:F0}>={minStam})");
+                State.MarkStep(id, StepStatus.Skipped, reason);
+                State.ActiveParentListId = 0;
+                State.ActiveToolTableFurnId = 0;
+                State.Phase = RoutinePhase.Preparing;
+                Bump();
+                return;
+            }
             AbortCurrent(res.SkipReason);
             RoutineUi.PushToast("已停止：" + res.SkipReason, "warn");
             return;
@@ -305,7 +324,9 @@ internal static class RoutineRunner
                 break;
             case CraftTickStatus.Skipped:
                 var skipMsg = detail ?? "制作失败";
-                if (skipMsg.Contains("精力", StringComparison.Ordinal))
+                int craftMinStam = RoutineCatalog.ClampMinStamina(DailyRoutinePlugin.CfgMinStamina.Value);
+                float craftCurStam = HomeContext.GetStamina(role);
+                if (skipMsg.Contains("精力", StringComparison.Ordinal) && craftCurStam >= 0f && craftCurStam < craftMinStam)
                 {
                     AbortCurrent("原版提示精力不足");
                     RoutineUi.PushToast("已停止：原版提示精力不足", "warn");

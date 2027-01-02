@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,16 +26,19 @@ internal static class RoutineUi
     private static bool _callbackBound;
     private static bool _forceInject = true;
     private static float _nextCheckAt;
+    private static float _nextMissingScanAt;
     private static int _lastVersion = -1;
     private static int _lastStamina = int.MinValue;
     private static bool _lastVisible;
     private static string _lastCfgSig = "";
+    private static HashSet<string> _cachedMissingIds;
+    private static string _cachedMissingSig = "";
+    private static string _lastErrLogged;
     private static IntPtr _webViewPtr;
     private static IntPtr _boundVmPtr;
     private static IWebView _webView;
     private static Il2CppSystem.EventHandler<EventArgs<string>> _webMessageHandler;
     private static Il2CppSystem.Action<string> _callbackHandler;
-    private static Il2CppSystem.Action<string> _toastAckHandler;
 
     internal static void Install()
     {
@@ -41,23 +46,44 @@ internal static class RoutineUi
         _installed = true;
     }
 
+    internal static void UpdateCachedMissing(HashSet<string> missingIds)
+    {
+        _cachedMissingIds = missingIds;
+        if (missingIds == null || missingIds.Count == 0) _cachedMissingSig = "";
+        else _cachedMissingSig = string.Join(",", RoutineCatalog.All.Select(t => t.Id).Where(missingIds.Contains));
+        _nextMissingScanAt = Time.unscaledTime + 2f;
+    }
+
     internal static void FastPoll()
     {
         if (!DailyRoutinePlugin.CfgEnabled.Value) return;
-        bool urgent = _forceInject || RoutineRunner.Version != _lastVersion;
+        bool urgent = RoutineRunner.Version != _lastVersion;
         if (!urgent && Time.unscaledTime < _nextCheckAt) return;
         _nextCheckAt = Time.unscaledTime + 0.25f;
 
         AttachWebView();
-        BindCallback();
+        if (!BindCallback()) return;
 
         var web = _webView;
         if (web == null) return;
 
-        bool visible = HomeContext.IsPostDisasterHome(out _, out var role);
+        bool visible = HomeContext.IsPostDisasterHome(out var world, out var role);
         int stamina = visible ? (int)HomeContext.GetStamina(role) : -1;
+        if (!visible)
+        {
+            _cachedMissingIds = null;
+            _cachedMissingSig = "";
+        }
+        else if (_cachedMissingIds == null || Time.unscaledTime >= _nextMissingScanAt)
+        {
+            UpdateCachedMissing(RoutineSmartSort.ScanMissingIds(world, role));
+        }
+
         string cfgSig = DailyRoutinePlugin.CfgOrderCsv.Value + "|" + DailyRoutinePlugin.CfgEnabledIdsCsv.Value
-            + "|" + DailyRoutinePlugin.CfgMinStamina.Value + "|" + DailyRoutinePlugin.CfgPaperPlaneMode.Value;
+            + "|" + DailyRoutinePlugin.CfgMinStamina.Value + "|" + DailyRoutinePlugin.CfgPaperPlaneMode.Value
+            + "|" + (DailyRoutinePlugin.CfgAutoSmartSort.Value ? "1" : "0")
+            + "|" + DailyRoutinePlugin.CfgManualDisabledIdsCsv.Value
+            + "|" + _cachedMissingSig;
 
         if (!_forceInject
             && visible == _lastVisible
@@ -70,23 +96,30 @@ internal static class RoutineUi
 
         if (_pageJsJson == null && !LoadPageJs()) return;
 
+        var manualDisabled = RoutineCatalog.NormalizeIdSet(DailyRoutinePlugin.CfgManualDisabledIdsCsv.Value);
         string json = RoutineRunner.State.SnapshotJson(
             DailyRoutinePlugin.CfgOrderCsv.Value,
             DailyRoutinePlugin.CfgEnabledIdsCsv.Value,
             DailyRoutinePlugin.CfgMinStamina.Value,
             DailyRoutinePlugin.CfgPaperPlaneMode.Value,
             stamina,
-            visible);
-
-        string script =
-            "(function(){try{var f=document.getElementById('" + PageId + "');" +
-            "if(!f||!f.contentWindow)return '0';" +
-            "var w=f.contentWindow;var r='1';" +
-            "if(!w.__DrInstalled){w.eval(" + _pageJsJson + ");r='2';}" +
-            "if(typeof w.__drSync==='function')w.__drSync(" + json + ");" +
-            "return r;}catch(e){return 'ERR:'+(e&&e.message?e.message:String(e));}})()";
+            visible,
+            DailyRoutinePlugin.CfgAutoSmartSort.Value,
+            _cachedMissingIds,
+            manualDisabled);
 
         bool needInject = _forceInject;
+        string retryStmt = needInject
+            ? "if(window.vuplex&&window.vuplex.postMessage)window.vuplex.postMessage('3\\x1E" + PageId + "\\x1E" + MsgType + "\\x1E{\"cmd\":\"retry\"}');"
+            : "";
+        string script =
+            "(function(){try{var f=document.getElementById('" + PageId + "');" +
+            "var w=f&&f.contentWindow;var d=w&&w.document;" +
+            "if(!f||!w||!d||!d.body||w.location.href==='about:blank'){" + retryStmt + "return;}" +
+            "if(!w.__DrInstalled){w.eval(" + _pageJsJson + ");}" +
+            "if(typeof w.__drSync==='function')w.__drSync(" + json + ");" +
+            "}catch(e){try{if(window.vuplex&&window.vuplex.postMessage)window.vuplex.postMessage('3\\x1E" + PageId + "\\x1E" + MsgType + "\\x1E'+JSON.stringify({cmd:'err',msg:e&&e.message?e.message:String(e)}));}catch(_){}}})()";
+
         _forceInject = false;
         _lastVisible = visible;
         _lastStamina = stamina;
@@ -95,13 +128,7 @@ internal static class RoutineUi
 
         try
         {
-            web.ExecuteJavaScript(script, DelegateSupport.ConvertDelegate<Il2CppSystem.Action<string>>(
-                new Action<string>(s =>
-                {
-                    if (s == "0" && needInject) _forceInject = true;
-                    else if (!string.IsNullOrEmpty(s) && s.StartsWith("ERR:", StringComparison.Ordinal))
-                        DailyRoutinePlugin.Log?.LogWarning("[DailyRoutine.UI] 脚本异常: " + s);
-                })));
+            web.ExecuteJavaScript(script, null);
         }
         catch (Exception e)
         {
@@ -116,12 +143,11 @@ internal static class RoutineUi
         {
             var web = GetWebView();
             if (web == null) return;
-            _toastAckHandler ??= DelegateSupport.ConvertDelegate<Il2CppSystem.Action<string>>(new Action<string>(_ => { }));
             var payload = "{\"text\":\"" + RoutineRunState.EscapeJson(text ?? "") + "\",\"kind\":\"" + RoutineRunState.EscapeJson(kind ?? "") + "\"}";
             var script =
                 "(function(){var f=document.getElementById('" + PageId + "');var w=f&&f.contentWindow;" +
-                "if(w&&w.__DrInstalled&&typeof w.__drToast==='function')w.__drToast(" + payload + ");return '1';})()";
-            web.ExecuteJavaScript(script, _toastAckHandler);
+                "if(w&&w.__DrInstalled&&typeof w.__drToast==='function')w.__drToast(" + payload + ");})()";
+            web.ExecuteJavaScript(script, null);
         }
         catch { }
     }
@@ -156,22 +182,27 @@ internal static class RoutineUi
         _callbackBound = false;
     }
 
-    private static void BindCallback()
+    private static bool BindCallback()
     {
+        bool pagePresent = false;
         try
         {
-            if (!BaseSingleton<ReduxUISystem>.IsInstanceCreated) return;
+            if (!BaseSingleton<ReduxUISystem>.IsInstanceCreated) return false;
             var map = BaseSingleton<ReduxUISystem>.Instance?.GetWebUILayer()?.PageMap;
-            if (map == null || !map.TryGetValue(PageId, out var vm) || vm == null) return;
-            if (vm.Pointer == _boundVmPtr && _callbackBound) return;
+            if (map == null || !map.TryGetValue(PageId, out var vm) || vm == null) return false;
+            pagePresent = true;
+            if (vm.Pointer == _boundVmPtr && _callbackBound
+                && vm.callbackMap != null && vm.callbackMap.ContainsKey(MsgType))
+                return true;
 
             _callbackHandler ??= DelegateSupport.ConvertDelegate<Il2CppSystem.Action<string>>(
                 new Action<string>(OnMessage));
             vm.RegisterCallback(MsgType, _callbackHandler);
             _boundVmPtr = vm.Pointer;
             _callbackBound = true;
+            return true;
         }
-        catch { _callbackBound = false; }
+        catch { _callbackBound = false; return pagePresent; }
     }
 
     private static void OnWebMessage(Il2CppSystem.Object sender, EventArgs<string> e)
@@ -195,6 +226,21 @@ internal static class RoutineUi
     {
         if (string.IsNullOrEmpty(json)) return;
         var cmd = MatchString(json, "cmd");
+        if (cmd == "retry")
+        {
+            _forceInject = true;
+            return;
+        }
+        if (cmd == "err")
+        {
+            var errMsg = MatchString(json, "msg") ?? "";
+            if (!string.Equals(errMsg, _lastErrLogged, StringComparison.Ordinal))
+            {
+                _lastErrLogged = errMsg;
+                DailyRoutinePlugin.Log?.LogWarning("[DailyRoutine.UI] 脚本异常: " + errMsg);
+            }
+            return;
+        }
         DailyRoutinePlugin.Log?.LogInfo("[DailyRoutine.UI] cmd=" + cmd);
         switch (cmd)
         {
@@ -208,15 +254,30 @@ internal static class RoutineUi
                 if (RoutineRunner.IsRunning()) return;
                 var ord = RoutineCatalog.NormalizeOrder(MatchString(json, "value"));
                 DailyRoutinePlugin.CfgOrderCsv.Value = string.Join(",", ord);
+                bool turnedOffAuto = DailyRoutinePlugin.CfgAutoSmartSort.Value;
+                if (turnedOffAuto) DailyRoutinePlugin.CfgAutoSmartSort.Value = false;
                 DailyRoutinePlugin.SaveConfig();
                 RoutineRunner.Bump();
+                if (turnedOffAuto) PushToast("已切换为手动排序", "");
                 break;
             case "setEnabled":
                 if (RoutineRunner.IsRunning()) return;
                 var enRaw = MatchString(json, "value");
+                var prevEn = RoutineCatalog.NormalizeEnabled(DailyRoutinePlugin.CfgEnabledIdsCsv.Value);
                 var en = RoutineCatalog.NormalizeEnabled(enRaw ?? "");
+                var prevManual = RoutineCatalog.NormalizeIdSet(DailyRoutinePlugin.CfgManualDisabledIdsCsv.Value);
+                var nextManual = RoutineCatalog.UpdateManualDisabled(prevEn, en, prevManual, _cachedMissingIds);
+                DailyRoutinePlugin.CfgManualDisabledIdsCsv.Value = string.Join(",", RoutineCatalog.All.Select(t => t.Id).Where(nextManual.Contains));
                 DailyRoutinePlugin.CfgEnabledIdsCsv.Value = string.Join(",", en);
-                DailyRoutinePlugin.SaveConfig();
+                if (DailyRoutinePlugin.CfgAutoSmartSort.Value && HomeContext.IsPostDisasterHome(out var ew, out var er))
+                {
+                    RoutineSmartSort.ApplySmartSort(ew, er, out _, out _, out _, out _, out var freshMissing);
+                    UpdateCachedMissing(freshMissing);
+                }
+                else
+                {
+                    DailyRoutinePlugin.SaveConfig();
+                }
                 RoutineRunner.Bump();
                 break;
             case "setMinStamina":
@@ -238,22 +299,34 @@ internal static class RoutineUi
             case "resetOrder":
                 if (RoutineRunner.IsRunning()) return;
                 DailyRoutinePlugin.CfgOrderCsv.Value = RoutineCatalog.DefaultOrderCsv;
+                DailyRoutinePlugin.CfgAutoSmartSort.Value = false;
                 DailyRoutinePlugin.SaveConfig();
                 RoutineRunner.Bump();
-                PushToast("已恢复推荐默认顺序", "ok");
+                PushToast("已恢复推荐默认顺序（手动排序）", "ok");
                 break;
             case "smartSort":
                 if (RoutineRunner.IsRunning()) return;
-                if (!HomeContext.IsPostDisasterHome(out var sw, out var sr))
+                if (DailyRoutinePlugin.CfgAutoSmartSort.Value)
                 {
-                    PushToast("仅灾后家内可智能排序", "warn");
+                    DailyRoutinePlugin.CfgAutoSmartSort.Value = false;
+                    DailyRoutinePlugin.SaveConfig();
+                    RoutineRunner.Bump();
+                    PushToast("已关闭自动智能排序，可手动拖拽调序", "");
                     break;
                 }
-                var smartOrd = RoutineSmartSort.ComputeOrder(sw, sr, out int located);
-                DailyRoutinePlugin.CfgOrderCsv.Value = string.Join(",", smartOrd);
-                DailyRoutinePlugin.SaveConfig();
+                if (!HomeContext.IsPostDisasterHome(out var sw, out var sr))
+                {
+                    PushToast("仅灾后家内可开启智能排序", "warn");
+                    break;
+                }
+                DailyRoutinePlugin.CfgAutoSmartSort.Value = true;
+                RoutineSmartSort.ApplySmartSort(sw, sr, out int located, out int missingCnt, out _, out int restoredCnt, out var smartMissing);
+                UpdateCachedMissing(smartMissing);
                 RoutineRunner.Bump();
-                PushToast($"已按 Buff 优先与距离优化排序（定位 {located} 项）", "ok");
+                var tip = $"已开启智能排序（可用 {located} 项";
+                if (missingCnt > 0) tip += $"，缺家具 {missingCnt} 项";
+                if (restoredCnt > 0) tip += $"，恢复 {restoredCnt} 项";
+                PushToast(tip + "）：每次执行前自动重排，不想做的取消勾选即可禁用", "ok");
                 break;
         }
     }

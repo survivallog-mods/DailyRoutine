@@ -93,16 +93,19 @@ public sealed class RoutineRunState
         }
     }
 
-    public string SnapshotJson(string orderCsv, string enabledCsv, int minStamina, string planeMode, int stamina, bool visible)
+    public string SnapshotJson(
+        string orderCsv, string enabledCsv, int minStamina, string planeMode, int stamina, bool visible,
+        bool autoSmartSort = false, ISet<string> missingIds = null, ISet<string> manualDisabledIds = null)
     {
         var order = RoutineCatalog.NormalizeOrder(orderCsv);
         var enabled = RoutineCatalog.NormalizeEnabled(enabledCsv);
         var mode = RoutineCatalog.NormalizePlaneMode(planeMode);
         CountSummary(out int done, out int skipped, out int aborted);
 
-        var sb = new StringBuilder(1536);
+        var sb = new StringBuilder(2560);
         sb.Append('{');
         sb.Append("\"visible\":").Append(visible ? "true" : "false");
+        sb.Append(",\"autoSmartSort\":").Append(autoSmartSort ? "true" : "false");
         sb.Append(",\"phase\":\"").Append(PhaseToken(Phase)).Append('"');
         sb.Append(",\"stopReason\":\"").Append(EscapeJson(StopReason)).Append('"');
         sb.Append(",\"minStamina\":").Append(RoutineCatalog.ClampMinStamina(minStamina));
@@ -132,6 +135,8 @@ public sealed class RoutineRunState
             sb.Append(",\"tag\":\"").Append(EscapeJson(tag)).Append('"');
             sb.Append(",\"tagCls\":\"").Append(EscapeJson(def.TagClass)).Append('"');
             sb.Append(",\"enabled\":").Append(enabled.Contains(id) ? "true" : "false");
+            sb.Append(",\"missing\":").Append(missingIds != null && missingIds.Contains(id) ? "true" : "false");
+            sb.Append(",\"manualOff\":").Append(manualDisabledIds != null && manualDisabledIds.Contains(id) ? "true" : "false");
             sb.Append(",\"status\":\"").Append(status).Append('"');
             sb.Append(",\"reason\":\"").Append(EscapeJson(reason)).Append('"');
             sb.Append('}');

@@ -1,11 +1,11 @@
 # 一键日常 DailyRoutine — 设计文档
 
-> 权威设计与取证见 `../docs/superpowers/specs/2026-12-20-daily-routine-design.md`、ADR-0001~0003。
+> 权威设计与取证见 `../docs/superpowers/specs/2026-12-20-daily-routine-design.md`、`../docs/superpowers/specs/2027-01-01-expand-daily-tasks-design.md`、ADR-0001~0003。
 > 实施计划：`../docs/superpowers/plans/2026-12-20-daily-routine.md`。
 
 ## 1. 功能定位
 
-局内「一键日常」mod：仅在灾后家内左侧工具列顶部挂载方案 A 双联胶囊按钮（`▶ 日常 | ⚙`）与可拖拽配置面板，按自定义顺序串行派发固定 17 项日常任务。制作/玩纸飞机按需从背包或未上锁家用柜子取料，缺条件自动跳过，精力低于阈值或玩家中途手动操作立刻停机，再次点击从头扫描执行。
+局内「一键日常」mod：仅在灾后家内左侧工具列顶部挂载方案 A 双联胶囊按钮（`▶ 日常 | ⚙`）与可拖拽配置面板，按自定义顺序串行派发固定 33 项日常任务。制作/玩纸飞机与懒人沙发放松按需从背包或未上锁家用柜子取料，智能排序按「神清气爽」Buff 先发续杯、心态项吃满、零心态后置与就近原则优化路线，缺条件自动跳过，精力低于阈值或玩家中途手动操作立刻停机，再次点击从头扫描执行。
 
 红线：不改存档、不改游戏文件、不改 `ModCenter`、**严禁修改官方左下 `.action-panel`（事件执行栏）DOM/样式/文案**（只向官方派发事件）。
 
@@ -14,7 +14,7 @@
 | 文件 | 职责 |
 |---|---|
 | `DailyRoutinePlugin.cs` | 入口、5 个 cfg 项绑定、Il2Cpp Ticker 注册 |
-| `RoutineCatalog.cs` | 固定 17 项元数据、默认顺序、OrderCsv/EnabledCsv/PaperPlaneMode/MinStamina 归一 |
+| `RoutineCatalog.cs` | 固定 33 项元数据、默认顺序、老配置升级迁移、多目标优先级、Buff 接力智能排序与配置归一 |
 | `RoutineState.cs` | 纯托管状态机模型、`BeginRun` 重置、`SnapshotJson` 手写 JSON 序列化 |
 | `HomeContext.cs` | 灾后家内门禁、精力读取、停电检测、世界指针检测 |
 | `ItemSourcer.cs` | 背包优先 → 未上锁家用柜子精准按需取料（不丢地） |

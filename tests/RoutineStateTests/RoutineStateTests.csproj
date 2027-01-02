@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\SurvivalLog.DailyRoutine\RoutineCatalog.cs" Link="RoutineCatalog.cs" />
+    <Compile Include="..\..\SurvivalLog.DailyRoutine\RoutinePlanner.cs" Link="RoutinePlanner.cs" />
     <Compile Include="..\..\SurvivalLog.DailyRoutine\RoutineState.cs" Link="RoutineState.cs" />
   </ItemGroup>
 </Project>

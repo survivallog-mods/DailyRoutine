@@ -30,8 +30,8 @@ internal struct DispatchResult
     public static DispatchResult Skip(string reason) =>
         new() { Outcome = DispatchOutcome.Skipped, SkipReason = reason ?? "条件不满足" };
 
-    public static DispatchResult LowStam() =>
-        new() { Outcome = DispatchOutcome.LowStamina, SkipReason = "原版提示精力不足" };
+    public static DispatchResult LowStam(string reason = null) =>
+        new() { Outcome = DispatchOutcome.LowStamina, SkipReason = string.IsNullOrEmpty(reason) ? "原版提示精力不足" : reason };
 }
 
 internal static class ActionDispatch
@@ -167,20 +167,19 @@ internal static class ActionDispatch
 
         int heroFloor = 0;
         try { heroFloor = am.GetAgentFloor(role.InstanceId); } catch { }
-        var heroTc = AgentTools.GetAgentComponent<TransformComponent>(role);
-        Vector3 heroPos = heroTc?.transform != null ? heroTc.transform.position : Vector3.zero;
-        bool hasHeroPos = heroTc?.transform != null;
+        Vector3 heroPos = RoutineSmartSort.ResolveAgentWorldPos(role);
+        bool hasHeroPos = heroPos.sqrMagnitude > 0.001f;
 
         var allFurns = am.GetAllFurnitures();
         if (allFurns == null || allFurns.Count == 0) return DispatchResult.Skip("缺家具");
 
         Furniture bestFurn = null;
         Config_FurnitureFunc bestFfCfg = null;
-        int bestFuncId = 0, bestFloor = 0, bestFloorCost = int.MaxValue;
+        int bestFuncId = 0, bestFloor = 0, bestTier = int.MaxValue, bestFloorCost = int.MaxValue;
         float bestDistSq = float.MaxValue;
         Vector3 bestPos = Vector3.zero;
         Quaternion bestRot = Quaternion.identity;
-        bool foundAnyFurniture = false, sawLocked = false, reachedDailyMax = false, sawUnreachable = false;
+        bool foundAnyFurniture = false, sawLocked = false, reachedDailyMax = false, sawUnreachable = false, itemEnsured = false;
         string lastLockTip = null;
 
         for (int i = 0; i < allFurns.Count; i++)
@@ -204,6 +203,16 @@ internal static class ActionDispatch
                 continue;
             }
 
+            if (def.RequiredItemConfigId > 0 && def.RequiredItemCount > 0 && !itemEnsured)
+            {
+                itemEnsured = true;
+                if (!ItemSourcer.EnsureItemsInBag(world, role.InstanceId, new[] { def.RequiredItemConfigId }, def.RequiredItemCount, out _, out int have, out var fail))
+                {
+                    var itemName = string.IsNullOrEmpty(def.RequiredItemName) ? "物品" : def.RequiredItemName;
+                    return DispatchResult.Skip(fail == SourceFail.BagFull ? "背包已满" : $"缺{itemName}({have}/{def.RequiredItemCount})");
+                }
+            }
+
             var targetBtn = FindFuncButton(srm, f, matchedFunc);
             if (targetBtn == null) continue;
             if (targetBtn.IsLocked) { sawLocked = true; lastLockTip = targetBtn.LockTipText; continue; }
@@ -222,22 +231,26 @@ internal static class ActionDispatch
                 if (ftc?.transform != null) { pos = ftc.transform.position; rot = ftc.transform.rotation; }
             }
 
-            int floorCost = Math.Abs(floor - heroFloor);
-            float distSq = hasHeroPos ? (pos - heroPos).sqrMagnitude : 0f;
-            if (floorCost < bestFloorCost || (floorCost == bestFloorCost && distSq < bestDistSq))
+            Vector3 worldPos = pos.sqrMagnitude > 0.001f ? pos : RoutineSmartSort.ResolveAgentWorldPos(f);
+            int tier = RoutineCatalog.GetFuncPriorityTier(def, matchedFunc);
+            int floorCost = RoutineCatalog.FloorDistance(floor, heroFloor);
+            float distSq = hasHeroPos ? (worldPos - heroPos).sqrMagnitude : 0f;
+            bool better = tier < bestTier
+                || (tier == bestTier && (floorCost < bestFloorCost || (floorCost == bestFloorCost && distSq < bestDistSq)));
+            if (better)
             {
-                bestFloorCost = floorCost; bestDistSq = distSq;
+                bestTier = tier; bestFloorCost = floorCost; bestDistSq = distSq;
                 bestFurn = f; bestFfCfg = ffCfg; bestFuncId = matchedFunc;
                 bestFloor = floor; bestPos = pos; bestRot = rot;
             }
         }
 
         if (!foundAnyFurniture) return DispatchResult.Skip("缺家具");
-        if (reachedDailyMax) return DispatchResult.Skip("今日已达上限");
         if (bestFurn == null)
         {
             if (sawUnreachable) return DispatchResult.Skip("无法到达");
             if (sawLocked) return MapLockTip(lastLockTip);
+            if (reachedDailyMax) return DispatchResult.Skip("今日已达上限");
             return MapHiddenReason(cm, funcIds[0]);
         }
 
@@ -432,8 +445,11 @@ internal static class ActionDispatch
     private static DispatchResult MapLockTip(string tip)
     {
         if (string.IsNullOrEmpty(tip)) return DispatchResult.Skip("条件不满足");
-        if (tip.Contains("精力", StringComparison.Ordinal)) return DispatchResult.LowStam();
+        if (tip.Contains("精力", StringComparison.Ordinal))
+            return DispatchResult.LowStam(tip.Length <= 10 ? tip : "精力未达门槛");
+        if (tip.Contains("饱腹", StringComparison.Ordinal)) return DispatchResult.Skip("饱腹不足");
         if (tip.Contains("电", StringComparison.Ordinal)) return DispatchResult.Skip("未通电");
+        if (tip.Contains("纸", StringComparison.Ordinal)) return DispatchResult.Skip("缺纸片");
         if (tip.Contains("冷", StringComparison.Ordinal)) return DispatchResult.Skip("冷却中");
         if (tip.Contains("上限", StringComparison.Ordinal) || tip.Contains("明日", StringComparison.Ordinal) || tip.Contains("今天", StringComparison.Ordinal))
             return DispatchResult.Skip("今日已达上限");

@@ -1,6 +1,6 @@
 {
   "contractSpec": 1,
-  "verifiedGamekb": "",
+  "verifiedGamekb": "2026-12-30_27783103",
   "events": [
     { "kind": "notify", "name": "EnumNotify_Action.BreakCurAction", "value": 6002, "why": "监听玩家打断动作立即停止自动日常" },
     { "kind": "notify", "name": "EnumNotify_Action.ClearActionList", "value": 6005, "why": "监听清空动作队列立即停止自动日常" },
@@ -14,7 +14,8 @@
   ],
   "tables": [
     { "table": "Config_Furniture", "cols": ["BagId", "FurnitureFunc", "Name", "Name_Local"] },
-    { "table": "Config_FurnitureFunc", "cols": ["ID", "BtnName", "BtnName_Local", "DailyMax", "FunCD", "ActionIds"], "keys": [35, 37, 202, 203, 204, 205, 211, 212, 226, 241, 1615, 1718, 1719, 1720, 7241, 7242, 80069, 80070], "watch": ["schema", "rowSemantics"], "invariant": "17 项日常对应的家具功能 ID、每日上限与动作链不变" },
+    { "table": "Config_FurnitureFunc", "cols": ["ID", "BtnName", "BtnName_Local", "DailyMax", "FunCD", "ActionIds"], "keys": [35, 37, 200, 201, 202, 203, 204, 205, 206, 207, 208, 210, 211, 212, 213, 216, 219, 226, 241, 243, 251, 320, 323, 328, 1615, 1707, 1718, 1719, 1720, 1780, 1781, 1782, 7234, 7241, 7242, 80011, 80062, 80063, 80064, 80069, 80070], "watch": ["schema", "rowSemantics"], "invariant": "33 项日常对应的家具功能 ID、每日上限与动作链不变" },
+    { "table": "Config_Action", "cols": ["ID", "During"], "watch": ["schema"], "invariant": "智能排序读取动作实时耗时估算神清气爽 Buff 覆盖窗口" },
     { "table": "Config_ProductionList", "cols": ["ID"], "keys": [25, 27], "watch": ["schema", "rowSemantics"], "invariant": "小纸飞机(25)与大纸飞机(27)配方 ID 不变" }
   ],
   "enums": [

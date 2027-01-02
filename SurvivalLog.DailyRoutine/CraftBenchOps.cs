@@ -147,9 +147,8 @@ internal static class CraftBenchOps
         if (map == null || fd == null) return false;
         int heroFloor = 0;
         try { heroFloor = role != null ? am.GetAgentFloor(role.InstanceId) : 0; } catch { }
-        var heroTc = role != null ? AgentTools.GetAgentComponent<TransformComponent>(role) : null;
-        bool hasHeroPos = heroTc?.transform != null;
-        Vector3 heroPos = hasHeroPos ? heroTc.transform.position : Vector3.zero;
+        Vector3 heroPos = RoutineSmartSort.ResolveAgentWorldPos(role);
+        bool hasHeroPos = heroPos.sqrMagnitude > 0.001f;
 
         int bestScore = int.MaxValue; float bestDistSq = float.MaxValue;
         foreach (var kv in map)
@@ -167,12 +166,13 @@ internal static class CraftBenchOps
             try { SmartRecommendManager.ResolveFurnitureActionPos(world, furn.InstanceId, cfg, out pos, out rot); }
             catch { var ftc = AgentTools.GetAgentComponent<TransformComponent>(furn); if (ftc?.transform != null) { pos = ftc.transform.position; rot = ftc.transform.rotation; } }
 
+            Vector3 worldPos = pos.sqrMagnitude > 0.001f ? pos : RoutineSmartSort.ResolveAgentWorldPos(furn);
             string nm = cfg.Name_Local ?? cfg.Name ?? "";
             bool hasCraftFunc = cfg.FurnitureFunc != null && cfg.FurnitureFunc.Contains(CraftFuncId);
             bool isBenchName = nm.Contains("工具台", StringComparison.Ordinal) || nm.Contains("工作台", StringComparison.Ordinal);
             int typeScore = hasCraftFunc && isBenchName ? 0 : (hasCraftFunc ? 20 : 40);
-            int score = typeScore + Math.Abs(floor - heroFloor) * 5;
-            float distSq = hasHeroPos ? (pos - heroPos).sqrMagnitude : 0f;
+            int score = typeScore + RoutineCatalog.FloorDistance(floor, heroFloor) * 5;
+            float distSq = hasHeroPos ? (worldPos - heroPos).sqrMagnitude : 0f;
             if (score < bestScore || (score == bestScore && distSq < bestDistSq))
             {
                 bestScore = score; bestDistSq = distSq;
